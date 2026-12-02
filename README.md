@@ -121,7 +121,8 @@ The most-touched knobs:
 | `images_path` / `write_path` | Input directory / output directory. |
 | `chosen_model` | Multi-view backbone: `pi3` (default), `pi3x`, `vggt`, `map_anything`. |
 | `path_feedforward` | Checkpoint for the chosen multi-view model. |
-| `path_retrieval` / `path_tracker` / `path_dg` | SALAD / VGGSfM / Doppelgangers++ checkpoints. |
+| `tracker` | Star-inference point tracker: `flexglue` (default) or `vggsfm`. |
+| `path_retrieval` / `path_flexglue` / `path_tracker` / `path_dg` | SALAD / FlexGlue / VGGSfM / Doppelgangers++ checkpoints. |
 | `camera_model` | COLMAP camera model (default `SIMPLE_PINHOLE`). |
 | `intrinsics_mode` | Intrinsics-bucketing strategy: `SHARED` (one camera per unique image shape, default), `PER_FOLDER` (one camera per `(dirname, shape)` pair), or `PER_CAMERA` (one camera per image). |
 | `num_neighbors` | Neighbors per image in the retrieval graph (default `100`). |

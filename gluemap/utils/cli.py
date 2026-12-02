@@ -65,7 +65,55 @@ def get_args_parser() -> argparse.ArgumentParser:
         help="path to the retrieval model",
     )
     parser.add_argument(
-        "--path_tracker", default="", type=str, help="path to the tracker model"
+        "--path_tracker",
+        default="",
+        type=str,
+        help="path to the VGGSfM tracker model (used with --tracker vggsfm)",
+    )
+    parser.add_argument(
+        "--path_flexglue",
+        default="",
+        type=str,
+        help=(
+            "path to the FlexGlue weights (used with --tracker flexglue); "
+            "empty downloads the FlexGlue v0.1 release"
+        ),
+    )
+    parser.add_argument(
+        "--tracker",
+        default="flexglue",
+        choices=["flexglue", "vggsfm"],
+        help="point tracker for star inference",
+    )
+    parser.add_argument(
+        "--flexglue_filter_threshold",
+        default=0.1,
+        type=float,
+        help="FlexGlue: minimum match confidence",
+    )
+    parser.add_argument(
+        "--flexglue_max_distance_px",
+        default=3.0,
+        type=float,
+        help=(
+            "FlexGlue: maximum forward-backward cycle error, in pixels of "
+            "the 512x512 descriptor input"
+        ),
+    )
+    parser.add_argument(
+        "--flexglue_min_covisibility",
+        default=0.0,
+        type=float,
+        help=(
+            "FlexGlue: drop all tracks into a frame whose covisibility score "
+            "with the query frame is below this (0 disables)"
+        ),
+    )
+    parser.add_argument(
+        "--flexglue_frames_per_batch",
+        default=8,
+        type=int,
+        help="FlexGlue: star frames matched per forward pass",
     )
     parser.add_argument(
         "--path_dg", default="", type=str, help="path to the doppelganger model"
@@ -250,7 +298,7 @@ def get_args_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         default=False,
         help=(
-            "emit dummy tracks instead of running the VGGSfM tracker in "
+            "emit dummy tracks instead of running the point tracker in "
             "star inference"
         ),
     )
