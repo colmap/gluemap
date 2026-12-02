@@ -33,7 +33,7 @@ def _make_dataset(images_list, images_shape_by_name, mode):
     root = "/fake/root"
     prefix = root + "/"
 
-    def fake_imagesize_get(path):
+    def fake_imagesize_get(path, **kwargs):
         return shape_lookup[path[len(prefix) :]]
 
     args = argparse.Namespace(
