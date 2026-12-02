@@ -59,6 +59,8 @@ def load_models(
     * ``"pi3"`` / ``"pi3x"`` / ``"vggt"`` / ``"map_anything"`` — multi-view
       pose backbones, weights from ``args.path_feedforward``.
     * ``"dg"`` — Doppelganger++ (MASt3R), weights from ``args.path_dg``.
+    * ``"flexglue"`` — FlexGlue matcher (star tracks), weights from
+      ``args.path_flexglue`` (the FlexGlue v0.1 release when empty).
     * ``"vggsfm"`` — VGGSfM tracker, weights from ``args.path_tracker``.
     * ``"salad"`` — SALAD VPR descriptor, weights from
       ``args.path_retrieval``.
@@ -154,6 +156,19 @@ def load_models(
             )
         )
 
+    # Load FlexGlue (sparse-to-dense matcher used as the star tracker)
+    if "flexglue" in keys:
+        from flexglue import FlexGlue
+
+        flexglue_conf = {
+            "filter_threshold": getattr(args, "flexglue_filter_threshold", 0.1),
+            "max_distance_px": getattr(args, "flexglue_max_distance_px", 3.0),
+            "min_covisibility": getattr(args, "flexglue_min_covisibility", 0.0),
+        }
+        if getattr(args, "path_flexglue", ""):
+            flexglue_conf["weights"] = args.path_flexglue
+        models["flexglue"] = FlexGlue(**flexglue_conf)
+
     # Load SALAD
     if "salad" in keys:
         VPRModel = _import_vpr_model()
@@ -210,7 +225,8 @@ def load_all_models(
 ) -> tuple[dict[str, torch.nn.Module], torch.device]:
     """Load all pipeline models at once for reuse across datasets.
 
-    Respects args.use_dummy_tracks to skip VGGSfM if not needed.
+    Respects args.use_dummy_tracks to skip the tracker (``args.tracker``)
+    if not needed.
     When direct_inference is enabled, only loads the backbone model.
     """
     chosen_model = getattr(args, "chosen_model", "pi3")
@@ -219,5 +235,5 @@ def load_all_models(
     else:
         keys = {"salad", "dg", chosen_model}
         if not getattr(args, "use_dummy_tracks", False):
-            keys.add("vggsfm")
+            keys.add(getattr(args, "tracker", "flexglue"))
     return load_models(args, keys=keys)

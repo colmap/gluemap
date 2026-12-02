@@ -9,7 +9,7 @@ import torch
 from gluemap.controllers.base_inference import BaseInferencePipeline
 from gluemap.datasets.star import BaseStarDataset
 from gluemap.estimators.covisibility_extraction import CovisibilityExtraction
-from gluemap.estimators.track_inference import TrackInference
+from gluemap.estimators.track_inference import create_track_inference
 from gluemap.ff_inference.local_inference import create_local_inference
 from gluemap.utils.model_loader import load_models
 
@@ -31,6 +31,8 @@ class BatchInferenceStar:
         model_track: torch.nn.Module | None = None,
         device: str = "cuda",
         dtype: torch.dtype = torch.bfloat16,
+        tracker: str = "flexglue",
+        tracker_kwargs: dict | None = None,
     ):
         self.model = model
         self.model_type = model_type
@@ -41,7 +43,9 @@ class BatchInferenceStar:
         self.local_inference = create_local_inference(
             model, model_type, device, dtype
         )
-        self.track_inference = TrackInference(model_track, device)
+        self.track_inference = create_track_inference(
+            tracker, model_track, device, **(tracker_kwargs or {})
+        )
         self.covisibility_extraction = CovisibilityExtraction()
 
     def main(
@@ -57,7 +61,7 @@ class BatchInferenceStar:
                 making up the star) and ``"images_change"`` (per-image
                 image-shape rescale info).
             use_dummy_tracks: If ``True``, emit dummy tracks (query points
-                expanded over frames) instead of running the VGGSfM tracker;
+                expanded over frames) instead of running the point tracker;
                 track outputs are still kept in the result dict (must combine
                 with ``include_track=True``).
             include_track: If ``True``, include ``"tracks"``, ``"vis"`` and
@@ -183,7 +187,7 @@ class StarInferencePipeline(BaseInferencePipeline):
         model_keys = (
             {chosen_model}
             if getattr(self.args, "use_dummy_tracks", False)
-            else {chosen_model, "vggsfm"}
+            else {chosen_model, self._tracker()}
         )
         models, self.device = load_models(self.args, keys=model_keys)
         self.models = models
@@ -194,13 +198,28 @@ class StarInferencePipeline(BaseInferencePipeline):
         self, models: dict[str, torch.nn.Module]
     ) -> BatchInferenceStar:
         chosen_model = getattr(self.args, "chosen_model", "pi3")
+        tracker = self._tracker()
+        tracker_kwargs = (
+            {
+                "frames_per_batch": getattr(
+                    self.args, "flexglue_frames_per_batch", 8
+                )
+            }
+            if tracker == "flexglue"
+            else {}
+        )
         return BatchInferenceStar(
             models[chosen_model],
             chosen_model,
-            models.get("vggsfm"),
+            models.get(tracker),
             device=self.device,
             dtype=self.dtype,
+            tracker=tracker,
+            tracker_kwargs=tracker_kwargs,
         )
+
+    def _tracker(self) -> str:
+        return getattr(self.args, "tracker", "flexglue")
 
     def _run_batch_step(
         self, batch_inference: BatchInferenceStar, batch: dict

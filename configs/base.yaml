@@ -5,11 +5,13 @@
 
 # Model selection
 chosen_model: pi3   # pi3, pi3x, vggt, map_anything
+tracker: flexglue   # flexglue, vggsfm (star-inference point tracks)
 
 # Model paths
 path_feedforward: checkpoints/pi3.safetensors
 path_retrieval:   checkpoints/dino_salad.ckpt
 path_tracker:     checkpoints/vggsfm_v2_0_0_track_predictor.bin
+path_flexglue:    checkpoints/flexglue.pth
 path_dg:          checkpoints/checkpoint-dg+visym.pth
 
 # IO (images_path / write_path are set in the demo or benchmark config)
