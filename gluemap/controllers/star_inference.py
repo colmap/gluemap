@@ -82,11 +82,7 @@ class BatchInferenceStar:
             tracks_virtual,
             points3d_virtual,
             valid_virtual,
-        ) = self.covisibility_extraction.main(
-            predictions,
-            batch["indexes"],
-            batch["images_change"],
-        )
+        ) = self.covisibility_extraction.main(predictions)
 
         result_dict = {
             "indexes": batch["indexes"][0].tolist(),

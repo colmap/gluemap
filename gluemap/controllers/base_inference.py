@@ -10,7 +10,12 @@ import torch
 from torch.utils.data.distributed import DistributedSampler
 from tqdm import tqdm
 
-from gluemap.utils.gpu import all_gather_object_cpu
+from gluemap.utils.gpu import all_gather_object_cpu, synchronize
+from gluemap.utils.inference_cache import (
+    dataset_cache_key,
+    load_inference_cache,
+    save_inference_cache,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -243,19 +248,33 @@ class BaseInferencePipeline(abc.ABC):
 
         rerun = getattr(args, "rerun_from", None)
         trig = self._rerun_from_triggers
-        if (
-            rerun is not None
-            and (trig is None or rerun in trig)
-            and os.path.exists(cache_path)
-        ):
-            os.remove(cache_path)
-            logger.info(f"[rerun_from={rerun}] Deleted {cache_path}")
+        if rerun is not None and (trig is None or rerun in trig):
+            if self.rank == 0 and os.path.exists(cache_path):
+                os.remove(cache_path)
+                logger.info(f"[rerun_from={rerun}] Deleted {cache_path}")
+            synchronize()
 
         batch_times: list[float] = []
         extra_timings: dict[str, list[float]] = {}
         t_model_load = 0.0
 
-        if not (args.force_load and os.path.exists(cache_path)):
+        if hasattr(dataset, "stars"):
+            groups = [star.tolist() for star in dataset.stars]
+        else:
+            groups = dataset.pairs.tolist()
+        key = dataset_cache_key(dataset, groups)
+        global_outputs = load_inference_cache(
+            cache_path, key, enabled=args.force_load
+        )
+        cache_miss = global_outputs is None
+        if self.world_size > 1:
+            # All ranks must agree before entering distributed inference.
+            any_miss = torch.tensor(int(cache_miss), device=self.device)
+            torch.distributed.all_reduce(
+                any_miss, op=torch.distributed.ReduceOp.MAX
+            )
+            cache_miss = bool(any_miss.item())
+        if cache_miss:
             data_loader = self._make_dataloader(dataset)
             (
                 all_outputs,
@@ -270,11 +289,9 @@ class BaseInferencePipeline(abc.ABC):
             )
 
             if self.rank == 0:
-                os.makedirs(args.curr_path, exist_ok=True)
-                torch.save(global_outputs, cache_path)
+                save_inference_cache(cache_path, key, global_outputs)
         else:
             logger.info("Loading existing results...")
-            global_outputs = torch.load(cache_path, weights_only=False)
 
         timing: dict[str, float | list[float] | int] = {
             "batch_times": batch_times,

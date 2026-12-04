@@ -1,11 +1,10 @@
 import argparse
 import os
 
-import torch
-
 from gluemap.datasets.twoview import BaseTwoViewDataset
 from gluemap.datasets.utils import (
     establish_neighbors_sequential,
+    load_retrieval_descriptors,
     retrieve_global_neighbors,
 )
 
@@ -68,7 +67,7 @@ class SequentialTwoViewDataset(BaseTwoViewDataset):
         )
 
         if os.path.exists(descriptors_path):
-            descriptors_db = torch.load(descriptors_path, weights_only=False)
+            descriptors_db = load_retrieval_descriptors(descriptors_path)
             # find the corresponding images and only keep the short list
             image_indexes = [
                 img_list.index(os.path.join(args.images_path, img))
