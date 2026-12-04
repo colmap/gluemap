@@ -8,8 +8,17 @@ from tqdm import tqdm
 
 from gluemap.datasets.utils import get_image_list
 from gluemap.utils.gpu import synchronize
-from gluemap.utils.load_fn import load_and_preprocess_images
+from gluemap.utils.inference_cache import (
+    cache_key,
+    load_inference_cache,
+    save_inference_cache,
+)
+from gluemap.utils.load_fn import (
+    exif_orientation_enabled,
+    load_and_preprocess_images,
+)
 from gluemap.utils.model_loader import load_models
+from gluemap.utils.orientation import read_upright_rot90
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +81,10 @@ class SaladRetrievalPipeline:
 
     def _maybe_delete_retrieval_cache(self) -> None:
         """Delete cached descriptor file on ``rerun_from == "retrieval"``."""
-        if getattr(self.args, "rerun_from", None) != "retrieval":
+        if (
+            self.rank != 0
+            or getattr(self.args, "rerun_from", None) != "retrieval"
+        ):
             return
         base_path = self.args.curr_processed or self.args.curr_path
         path = os.path.join(base_path, self.file_name)
@@ -81,11 +93,12 @@ class SaladRetrievalPipeline:
             logger.info(f"[rerun_from=retrieval] Deleted {path}")
 
     @torch.no_grad()
-    def _compute_descriptors(self) -> torch.Tensor:
+    def _compute_descriptors(
+        self, images_list: list[str], rotations: list[int]
+    ) -> torch.Tensor:
         """Compute SALAD descriptors for every image under args.images_path."""
         model = self._load_model()
         batch_size = self.args.retrieval_batch_size
-        images_list = get_image_list(self.args.images_path)
 
         descriptors = []
         N = len(images_list)
@@ -96,6 +109,7 @@ class SaladRetrievalPipeline:
                 image_size=322,  # use the fixed 322 size for SALAD retrieval
                 patch_size=14,
                 force_square=True,
+                upright_turns=rotations[i : i + num_img],
             )
             output = model(images.to(self.device)).cpu()
             descriptors.append(output)
@@ -108,21 +122,26 @@ class SaladRetrievalPipeline:
         if file_name is None:
             file_name = self.file_name
 
-        base_path = self.args.curr_path
-        if self.args.curr_processed:
-            base_path = self.args.curr_processed
-        if not self.args.force_load or not os.path.exists(
-            os.path.join(base_path, file_name)
-        ):
-            if self.rank == 0:
+        if self.rank == 0:
+            base_path = self.args.curr_processed or self.args.curr_path
+            path = os.path.join(base_path, file_name)
+            images_list = get_image_list(self.args.images_path)
+            apply_orientation = exif_orientation_enabled(self.args)
+            rotations = [
+                read_upright_rot90(image) if apply_orientation else 0
+                for image in images_list
+            ]
+            key = cache_key(images_list, rotations)
+            if (
+                load_inference_cache(path, key, enabled=self.args.force_load)
+                is None
+            ):
                 logger.info("Computing SALAD descriptors...")
-                descriptors = self._compute_descriptors()
+                descriptors = self._compute_descriptors(images_list, rotations)
+                save_inference_cache(path, key, descriptors)
 
-                os.makedirs(base_path, exist_ok=True)
-                torch.save(descriptors, os.path.join(base_path, file_name))
-
-            if self.args.distributed:
-                synchronize()
+        if self.args.distributed:
+            synchronize()
 
     def run(
         self,

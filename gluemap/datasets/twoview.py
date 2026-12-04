@@ -5,10 +5,9 @@ from typing import Any
 
 import faiss
 import numpy as np
-import torch
 
 from gluemap.datasets.base import DemoBaseDataset
-from gluemap.datasets.utils import get_image_list
+from gluemap.datasets.utils import get_image_list, load_retrieval_descriptors
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +86,7 @@ class BaseTwoViewDataset(DemoBaseDataset):
             (the two image indices as int64).
         """
         indexes = self.pairs[idx]
-        images, images_ori, images_change, image_paths = self.load_images(
+        images, images_unresized, images_change, image_paths = self.load_images(
             indexes, load_1024=False
         )
 
@@ -95,7 +94,10 @@ class BaseTwoViewDataset(DemoBaseDataset):
             "images": images,
             "images_change": np.array(images_change),
             "images_shape_ori": np.array(
-                [images_ori[i].shape[-2:] for i in range(len(images_ori))]
+                [
+                    images_unresized[i].shape[-2:]
+                    for i in range(len(images_unresized))
+                ]
             ),
             "image_paths": image_paths,
             "pair_indexes": idx,
@@ -161,7 +163,7 @@ class BaseTwoViewDataset(DemoBaseDataset):
             os.path.exists(descriptors_path)
             and len(self.images_list) > args.num_neighbors
         ):
-            descriptors_db = torch.load(descriptors_path, weights_only=False)
+            descriptors_db = load_retrieval_descriptors(descriptors_path)
             # find the corresponding images and only keep the short list
             image_indexes = [
                 img_list.index(os.path.join(args.images_path, img))
