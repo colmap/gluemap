@@ -3,9 +3,28 @@ import torch.nn.functional as F
 from PIL import Image
 from torchvision import transforms as TF
 
+from gluemap.utils.orientation import rot90_image, upright_rot90
+
+
+def exif_orientation_enabled(args) -> bool:
+    """Return whether ``args.exif_orientation`` asks to apply EXIF Orientation.
+
+    ``"apply"`` (default) gives the feed-forward models every image turned
+    upright by its EXIF Orientation tag; ``"ignore"`` gives them the stored
+    pixels. Either way, cameras, keypoints and outputs stay in the stored
+    frame (see :mod:`gluemap.utils.orientation`). Images without an
+    Orientation tag behave identically under both.
+    """
+    mode = getattr(args, "exif_orientation", "apply")
+    if mode not in ("apply", "ignore"):
+        raise ValueError(
+            f"exif_orientation must be 'apply' or 'ignore', got {mode!r}"
+        )
+    return mode == "apply"
+
 
 def load_and_preprocess_images_inner(
-    images_ori: list[torch.Tensor],
+    images_unresized: list[torch.Tensor],
     image_size: int = 518,
     force_square: bool = True,
     patch_size: int = 14,
@@ -19,20 +38,20 @@ def load_and_preprocess_images_inner(
     the maximum (H, W) so they can be stacked.
 
     Args:
-        images_ori: Per-image (C, H, W) float tensors in [0, 1].
+        images_unresized: Per-image (C, H, W) float tensors in [0, 1].
         image_size: Target size for the longer image side.
         force_square: Pad to a square of side ``image_size``.
         patch_size: Patch side length the resized images must align to.
 
     Returns:
-        ``(images, images_ori, images_change)`` where ``images`` is a
-        stacked (N, C, H, W) tensor, ``images_ori`` is the input list
+        ``(images, images_unresized, images_change)`` where ``images`` is a
+        stacked (N, C, H, W) tensor, ``images_unresized`` is the input list
         echoed back, and each ``images_change[i]`` is
         ``[scale_x, scale_y, x_offset, y_offset]`` describing how the
         original image was mapped into the resized/padded grid.
     """
     # Check for empty list
-    if len(images_ori) == 0:
+    if len(images_unresized) == 0:
         raise ValueError("At least 1 image is required")
 
     assert image_size % patch_size == 0, (
@@ -48,8 +67,8 @@ def load_and_preprocess_images_inner(
 
     images_change = []  # (scale_x, scale_y, x_offset, y_offset)
     # First process all images and collect their shapes
-    for i in range(len(images_ori)):
-        img = images_ori[i].clone()
+    for i in range(len(images_unresized)):
+        img = images_unresized[i].clone()
 
         # width, height = img.size
         height, width = img.shape[-2:]
@@ -119,10 +138,10 @@ def load_and_preprocess_images_inner(
     images = torch.stack(images)  # concatenate images
 
     # Ensure correct shape when single image; verify shape is (1, C, H, W)
-    if len(images_ori) == 1 and images.dim() == 3:
+    if len(images_unresized) == 1 and images.dim() == 3:
         images = images.unsqueeze(0)
 
-    return images, images_ori, images_change
+    return images, images_unresized, images_change
 
 
 def load_and_preprocess_images(
@@ -130,6 +149,9 @@ def load_and_preprocess_images(
     image_size: int = 518,
     force_square: bool = True,
     patch_size: int = 14,
+    apply_exif_orientation: bool = True,
+    *,
+    upright_turns: list[int] | None = None,
 ) -> tuple[torch.Tensor, list[torch.Tensor], list[list[float]]]:
     """Read images from disk and preprocess them for the multi-view model.
 
@@ -142,6 +164,12 @@ def load_and_preprocess_images(
         image_size: Target size for the longer image side.
         force_square: Pad to a square of side ``image_size``.
         patch_size: Patch side length the resized images must align to.
+        apply_exif_orientation: Apply supported EXIF quarter turns before
+            resizing. The unresized tensors and resize parameters use the
+            same pixel grid, either rotated or as stored in the file.
+            Used when no precomputed turns are supplied.
+        upright_turns: Effective per-image turns from the metadata probe.
+            When supplied, pixel decoding does not read EXIF Orientation.
 
     Returns:
         Same triple as :func:`load_and_preprocess_images_inner`.
@@ -157,14 +185,25 @@ def load_and_preprocess_images(
 
     to_tensor = TF.ToTensor()
 
-    images_ori = []
+    images_unresized = []
     # First process all images and collect their shapes
-    for image_path in image_path_list:
-        img = Image.open(image_path).convert("RGB")
-        images_ori.append(to_tensor(img.copy()))
+    if upright_turns is not None and len(upright_turns) != len(image_path_list):
+        raise ValueError("Expected one upright turn per image")
+    for i, image_path in enumerate(image_path_list):
+        with Image.open(image_path) as image:
+            if upright_turns is not None:
+                turns = upright_turns[i]
+            else:
+                turns = (
+                    upright_rot90(image, image_path)
+                    if apply_exif_orientation
+                    else 0
+                )
+            pixels = to_tensor(image.convert("RGB"))
+        images_unresized.append(rot90_image(pixels, turns).contiguous())
 
     return load_and_preprocess_images_inner(
-        images_ori,
+        images_unresized,
         image_size=image_size,
         force_square=force_square,
         patch_size=patch_size,
@@ -172,7 +211,7 @@ def load_and_preprocess_images(
 
 
 def load_and_preprocess_images_1024(
-    images_ori: list[torch.Tensor],
+    images_unresized: list[torch.Tensor],
 ) -> tuple[torch.Tensor, list[list[float]]]:
     """Resize and pad a batch of images to a 1024x1024 canvas.
 
@@ -181,7 +220,7 @@ def load_and_preprocess_images_1024(
     high-resolution VGGSfM tracker.
 
     Args:
-        images_ori: Per-image (C, H, W) float tensors in [0, 1].
+        images_unresized: Per-image (C, H, W) float tensors in [0, 1].
 
     Returns:
         ``(images, images_change)`` where ``images`` is a stacked
@@ -190,21 +229,21 @@ def load_and_preprocess_images_1024(
         :func:`load_and_preprocess_images_inner`, the original images are
         not echoed back.
     """
-    N = len(images_ori)
+    N = len(images_unresized)
     # Check for empty list
-    if len(images_ori) == 0:
+    if len(images_unresized) == 0:
         raise ValueError("At least 1 image is required")
 
     images = []
     shapes = set()
 
-    # images_ori = []
+    # images_unresized = []
     images_change = []  # (scale_x, scale_y, x_offset, y_offset)
     # First process all images and collect their shapes
     for i in range(N):
         # img = Image.open(image_path).convert("RGB")
-        # images_ori.append(to_tensor(img.copy()))
-        img = images_ori[i].clone()
+        # images_unresized.append(to_tensor(img.copy()))
+        img = images_unresized[i].clone()
 
         # width, height = img.size
         height, width = img.shape[1:3]

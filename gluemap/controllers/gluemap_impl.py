@@ -19,15 +19,13 @@ from gluemap.estimators.rotation_averaging import (
 )
 from gluemap.estimators.track_snapping import TrackSnapping
 from gluemap.estimators.virtual_tracks import VirtualTrackPreparation
-from gluemap.math.scaling import (
-    keep_inframes,
-    rescale_intrinsics,
-    rescale_tracks,
-)
+from gluemap.math.scaling import keep_inframes
 from gluemap.utils.colmap import (
     prepare_sift_database,
+    sift_database_has_pairs,
     write_to_colmap_format,
 )
+from gluemap.utils.orientation import restore_model_geometry
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +204,17 @@ class GluemapPipeline:
 
         matching_pairs = pairs if pairs is not None else dataset.pairs
 
+        # Map every prediction from the model canvas (upright, resized)
+        # to the stored image frame before anything consumes it.
+        t0 = time.perf_counter()
+        GluemapPipeline.restore_image_shape(
+            predictions_dict,
+            dataset.images_change,
+            dataset.images_shape_ori,
+            dataset.images_rot90,
+        )
+        timing["restore_image_shape"] = time.perf_counter() - t0
+
         t0 = time.perf_counter()
         poses_rel, poses_rel_scores = collect_relative_rotations_ministar(
             predictions_dict
@@ -214,9 +223,6 @@ class GluemapPipeline:
 
         # Step 4: Global mapping
         t0 = time.perf_counter()
-        GluemapPipeline.restore_image_shape(
-            predictions_dict, dataset.images_change, dataset.images_shape_ori
-        )
 
         predictions_dict["image_index_to_star_index"] = (
             dataset.image_index_to_star_index
@@ -294,9 +300,11 @@ class GluemapPipeline:
             return coarse_dir, timing
 
         t0 = time.perf_counter()
-        if not (
-            hasattr(args, "force_load") and args.force_load
-        ) or not os.path.exists(args.curr_path + "/database_sift.db"):
+        if not getattr(
+            args, "force_load", False
+        ) or not sift_database_has_pairs(
+            args.curr_path, dataset_pair.images_list, matching_pairs
+        ):
             prepare_sift_database(
                 args.curr_path,
                 args.images_path,
@@ -360,26 +368,41 @@ class GluemapPipeline:
         predictions_dict: dict,
         images_change: torch.Tensor,
         images_shape_ori: list[tuple[int, int]],
+        images_rot90: list[int] | None = None,
     ) -> dict:
-        """Rescale tracks/intrinsics back to original image shapes in place."""
-        index = range(len(predictions_dict["indexes"]))
-        for idx in index:
-            rescale_tracks(predictions_dict, images_change, [idx])
-            keep_inframes(predictions_dict, images_shape_ori, [idx])
+        """Map star predictions to the stored image frame, in place.
 
-            if "intrinsics" in predictions_dict:
-                members = predictions_dict["indexes"][idx]
-                scales_curr = [
-                    images_change[members[j]] for j in range(len(members))
-                ]
-                intrinscs_curr = [
-                    predictions_dict["intrinsics"][idx][:, j]
-                    for j in range(len(members))
-                ]
-                intrinscs_curr = torch.stack(
-                    rescale_intrinsics(intrinscs_curr, scales_curr), dim=1
-                )
-                predictions_dict["intrinsics"][idx] = intrinscs_curr.cpu()
+        Undo the model resize and padding using ``images_change``. Then
+        undo the EXIF quarter turns using ``images_rot90`` and the stored
+        image sizes. Mark tracks outside the stored image as invisible.
+
+        Transform camera poses and virtual 3D points into the stored
+        frame of the reference camera.
+        """
+        if images_rot90 is None:
+            images_rot90 = [0] * len(images_shape_ori)
+        geometry_keys = (
+            "tracks",
+            "tracks_virtual",
+            "intrinsics",
+            "extrinsics",
+            "points3d_virtual",
+        )
+        for idx, members in enumerate(predictions_dict["indexes"]):
+            geometry = {
+                key: predictions_dict[key][idx]
+                for key in geometry_keys
+                if predictions_dict.get(key) is not None
+            }
+            restore_model_geometry(
+                geometry,
+                [images_change[m] for m in members],
+                [images_shape_ori[m] for m in members],
+                [images_rot90[m] for m in members],
+            )
+            for key, value in geometry.items():
+                predictions_dict[key][idx] = value
+            keep_inframes(predictions_dict, images_shape_ori, [idx])
 
         return predictions_dict
 

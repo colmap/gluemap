@@ -142,6 +142,21 @@ def get_args_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument(
+        "--exif_orientation",
+        choices=["apply", "ignore"],
+        default="apply",
+        help=(
+            "apply (default) rotates image inputs to the orientation "
+            "specified by the EXIF metadata before passing them to neural "
+            "network models. ignore passes the images unrotated. Missing, "
+            "mirrored, or invalid EXIF orientation tags leave the input as "
+            "stored. Regardless of mode, camera, keypoint, and pose outputs "
+            "are always relative to the image as stored, without EXIF "
+            "rotation."
+        ),
+    )
+
+    parser.add_argument(
         "--intrinsics_mode",
         choices=["SHARED", "PER_FOLDER", "PER_CAMERA"],
         default="SHARED",
