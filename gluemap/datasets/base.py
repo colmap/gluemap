@@ -170,7 +170,11 @@ class DemoBaseDataset:
         # get the image size of all the images
         images_shape_ori = []
         for img_path in tqdm(self.images_list):
-            img_size = imagesize.get(os.path.join(args.images_path, img_path))
+            # Pixels are loaded without applying EXIF orientation (PIL in
+            # load_fn, COLMAP SIFT), so read the raw stored size to match.
+            img_size = imagesize.get(
+                os.path.join(args.images_path, img_path), exif_rotation=False
+            )
             images_shape_ori.append(
                 img_size[::-1]
             )  # (width, height) -> (height, width)
