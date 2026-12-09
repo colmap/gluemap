@@ -11,6 +11,7 @@ from gluemap.datasets.star import BaseStarDataset
 from gluemap.estimators.covisibility_extraction import CovisibilityExtraction
 from gluemap.estimators.track_inference import TrackInference
 from gluemap.ff_inference.local_inference import create_local_inference
+from gluemap.math.geometry import project_tracks
 from gluemap.utils.model_loader import load_models
 
 logger = logging.getLogger(__name__)
@@ -53,9 +54,8 @@ class BatchInferenceStar:
         """Run multi-view + track inference on a single star batch.
 
         Args:
-            batch: DataLoader batch; must contain ``"indexes"`` (image indices
-                making up the star) and ``"images_change"`` (per-image
-                image-shape rescale info).
+            batch: DataLoader batch including ``"indexes"``, the image
+                indices that make up the star.
             use_dummy_tracks: If ``True``, emit dummy tracks (query points
                 expanded over frames) instead of running the VGGSfM tracker;
                 track outputs are still kept in the result dict (must combine
@@ -82,11 +82,7 @@ class BatchInferenceStar:
             tracks_virtual,
             points3d_virtual,
             valid_virtual,
-        ) = self.covisibility_extraction.main(
-            predictions,
-            batch["indexes"],
-            batch["images_change"],
-        )
+        ) = self.covisibility_extraction.main(predictions)
 
         result_dict = {
             "indexes": batch["indexes"][0].tolist(),
@@ -166,6 +162,20 @@ class StarInferencePipeline(BaseInferencePipeline):
     _index_key: ClassVar[str] = "star_indexes"
     _rerun_from_triggers: ClassVar[frozenset[str] | None] = None
     _profiling_label: ClassVar[str] = "Star inference"
+
+    def _prepare_legacy_cache(self, outputs: dict) -> dict:
+        # Legacy files may already have inverse-resized their virtual tracks.
+        # The saved 3D points and cameras still project onto the model canvas.
+        tracks = [
+            project_tracks(points, poses, intrinsics)[0]
+            for points, poses, intrinsics in zip(
+                outputs["points3d_virtual"],
+                outputs["extrinsics"],
+                outputs["intrinsics"],
+                strict=True,
+            )
+        ]
+        return {**outputs, "tracks_virtual": tracks}
 
     def _batch_size(self) -> int:
         return 1

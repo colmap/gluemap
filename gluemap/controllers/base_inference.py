@@ -109,6 +109,10 @@ class BaseInferencePipeline(abc.ABC):
     ) -> dict:
         """Optional final pass over the combined dict (e.g. attach metadata)."""
 
+    def _prepare_legacy_cache(self, outputs: dict) -> dict:
+        """Prepare a raw prediction cache for the current pipeline."""
+        return outputs
+
     def _batch_size(self) -> int:
         """DataLoader batch size; defaults to ``args.batch_size``."""
         return self.args.batch_size
@@ -274,7 +278,9 @@ class BaseInferencePipeline(abc.ABC):
                 torch.save(global_outputs, cache_path)
         else:
             logger.info("Loading existing results...")
-            global_outputs = torch.load(cache_path, weights_only=False)
+            global_outputs = self._prepare_legacy_cache(
+                torch.load(cache_path, map_location="cpu", weights_only=False)
+            )
 
         timing: dict[str, float | list[float] | int] = {
             "batch_times": batch_times,
