@@ -81,9 +81,10 @@ class BaseTwoViewDataset(DemoBaseDataset):
         Returns:
             Dict with keys ``images`` (stacked tensor), ``images_change``
             (per-image preprocessing transforms), ``images_shape_ori``
-            (original H, W), ``image_paths`` (on-disk paths),
-            ``pair_indexes`` (the input ``idx``), and ``indexes``
-            (the two image indices as int64).
+            (stored H, W), ``images_shape_upright``
+            (H, W after orientation and before resize), ``image_paths``
+            (on-disk paths), ``pair_indexes`` (the input ``idx``), and
+            ``indexes`` (the two image indices as int64).
         """
         indexes = self.pairs[idx]
         images, images_unresized, images_change, image_paths = self.load_images(
@@ -94,6 +95,9 @@ class BaseTwoViewDataset(DemoBaseDataset):
             "images": images,
             "images_change": np.array(images_change),
             "images_shape_ori": np.array(
+                [self.images_shape_ori[i] for i in indexes]
+            ),
+            "images_shape_upright": np.array(
                 [
                     images_unresized[i].shape[-2:]
                     for i in range(len(images_unresized))

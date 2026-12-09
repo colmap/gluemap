@@ -110,6 +110,9 @@ def test_rectangular_star_restores_from_actual_canvas(tmp_path, monkeypatch):
         def eval(self):
             return self
 
+        def to(self, device):
+            return self
+
     monkeypatch.setattr(
         "gluemap.datasets.star.ALIKED", lambda **_: NoExtractor()
     )
@@ -126,6 +129,19 @@ def test_rectangular_star_restores_from_actual_canvas(tmp_path, monkeypatch):
     assert images.shape[-2:] == (378, 518)
     assert star.images_change == changes
     assert all(change[2:] == [0, 0] for change in changes)
+
+    monkeypatch.setattr(
+        "gluemap.datasets.star.get_query_points_from_extractors",
+        lambda *args, **kwargs: (torch.zeros(0, 2),),
+    )
+    batch = star[0]
+    stored_shapes = np.array([(324, 240), (240, 324)])
+    np.testing.assert_array_equal(
+        batch["images_shape_ori"], stored_shapes[batch["indexes"]]
+    )
+    np.testing.assert_array_equal(
+        batch["images_shape_upright"], [(240, 324), (240, 324)]
+    )
 
 
 @pytest.mark.parametrize("mode", ["EXIF", "NONE"])
