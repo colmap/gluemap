@@ -77,7 +77,8 @@ class MultiSequencePairs(DemoBaseDataset):
         Returns:
             Dict matching :meth:`BaseTwoViewDataset.__getitem__`: keys
             ``images``, ``images_change``, ``images_shape_ori``,
-            ``image_paths``, ``pair_indexes``, and ``indexes``.
+            ``images_shape_upright``, ``image_paths``, ``pair_indexes``,
+            and ``indexes``.
         """
         indexes = self.pairs[idx]
         images, images_unresized, images_change, image_paths = self.load_images(
@@ -88,6 +89,9 @@ class MultiSequencePairs(DemoBaseDataset):
             "images": images,
             "images_change": np.array(images_change),
             "images_shape_ori": np.array(
+                [self.images_shape_ori[i] for i in indexes]
+            ),
+            "images_shape_upright": np.array(
                 [
                     images_unresized[i].shape[-2:]
                     for i in range(len(images_unresized))

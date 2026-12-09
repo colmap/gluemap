@@ -294,10 +294,11 @@ class BaseStarDataset(DemoBaseDataset):
 
         Returns:
             Dict with keys ``images``, ``images_change``,
-            ``images_shape_ori``, ``images_1024``, ``images_change_1024``,
-            ``image_paths``, ``star_indexes``, ``indexes``, and
-            ``query_points``. When global poses are available,
-            additionally includes ``global_rotations``,
+            ``images_shape_ori`` (stored H, W), ``images_shape_upright``
+            (H, W after orientation and before resize), ``images_1024``,
+            ``images_change_1024``, ``image_paths``, ``star_indexes``,
+            ``indexes``, and ``query_points``. When global poses are
+            available, additionally includes ``global_rotations``,
             ``global_centers``, and ``global_intrinsics``.
         """
         indexes = self.stars[idx]
@@ -346,6 +347,9 @@ class BaseStarDataset(DemoBaseDataset):
             "images": images,
             "images_change": np.array(images_change),
             "images_shape_ori": np.array(
+                [self.images_shape_ori[i] for i in indexes]
+            ),
+            "images_shape_upright": np.array(
                 [
                     images_unresized[i].shape[-2:]
                     for i in range(len(images_unresized))
