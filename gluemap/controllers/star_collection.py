@@ -65,8 +65,9 @@ class StarCollector:
             images_list = dataset_pair.images_list
             images_path = dataset_pair.images_path
             images_shape_ori = dataset_pair.images_shape_ori
-            images_ori = (
-                dataset_pair.images_ori
+            quarter_turns_ccw = dataset_pair.quarter_turns_ccw
+            images_unresized = (
+                dataset_pair.images_unresized
                 if hasattr(dataset_pair, "has_preloaded")
                 else None
             )
@@ -86,7 +87,8 @@ class StarCollector:
             images_list = sub["images_list"]
             images_path = sub["images_path"]
             images_shape_ori = sub["images_shape_ori"]
-            images_ori = sub["images_ori"]
+            quarter_turns_ccw = sub["quarter_turns_ccw"]
+            images_unresized = sub["images_unresized"]
             N = sub["N"]
 
         # Build edge score lookup from all (possibly filtered/re-indexed) pairs
@@ -109,11 +111,12 @@ class StarCollector:
             valid_edges
         )  # Initialize query points for each star structure
         dataset.images_shape_ori = images_shape_ori
+        dataset.quarter_turns_ccw = quarter_turns_ccw
         dataset.force_square = dataset_pair.force_square
         dataset.sequential_edges = sequential_edges
 
-        if images_ori is not None:
-            dataset.images_ori = images_ori
+        if images_unresized is not None:
+            dataset.images_unresized = images_unresized
 
         # Post initialization to set up the star structure
         dataset.__post_init__()
@@ -264,10 +267,11 @@ class StarCollector:
         images_list = [dataset_pair.images_list[i] for i in kept]
         images_path = [dataset_pair.images_path[i] for i in kept]
         images_shape_ori = [dataset_pair.images_shape_ori[i] for i in kept]
+        quarter_turns_ccw = [dataset_pair.quarter_turns_ccw[i] for i in kept]
         if hasattr(dataset_pair, "has_preloaded"):
-            images_ori = [dataset_pair.images_ori[i] for i in kept]
+            images_unresized = [dataset_pair.images_unresized[i] for i in kept]
         else:
-            images_ori = None
+            images_unresized = None
 
         return {
             "valid_edges": valid_edges_new,
@@ -277,7 +281,8 @@ class StarCollector:
             "images_list": images_list,
             "images_path": images_path,
             "images_shape_ori": images_shape_ori,
-            "images_ori": images_ori,
+            "quarter_turns_ccw": quarter_turns_ccw,
+            "images_unresized": images_unresized,
             "N": len(kept),
         }
 

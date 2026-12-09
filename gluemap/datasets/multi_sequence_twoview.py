@@ -10,6 +10,7 @@ from gluemap.datasets.base import DemoBaseDataset
 from gluemap.datasets.utils import (
     establish_neighbors_sequential,
     get_image_list,
+    load_retrieval_descriptors,
     retrieve_global_neighbors,
 )
 
@@ -76,10 +77,11 @@ class MultiSequencePairs(DemoBaseDataset):
         Returns:
             Dict matching :meth:`BaseTwoViewDataset.__getitem__`: keys
             ``images``, ``images_change``, ``images_shape_ori``,
-            ``image_paths``, ``pair_indexes``, and ``indexes``.
+            ``images_shape_upright``, ``image_paths``, ``pair_indexes``,
+            and ``indexes``.
         """
         indexes = self.pairs[idx]
-        images, images_ori, images_change, image_paths = self.load_images(
+        images, images_unresized, images_change, image_paths = self.load_images(
             indexes, load_1024=False
         )
 
@@ -87,7 +89,13 @@ class MultiSequencePairs(DemoBaseDataset):
             "images": images,
             "images_change": np.array(images_change),
             "images_shape_ori": np.array(
-                [images_ori[i].shape[-2:] for i in range(len(images_ori))]
+                [self.images_shape_ori[i] for i in indexes]
+            ),
+            "images_shape_upright": np.array(
+                [
+                    images_unresized[i].shape[-2:]
+                    for i in range(len(images_unresized))
+                ]
             ),
             "image_paths": image_paths,
             "pair_indexes": idx,
@@ -199,7 +207,7 @@ class MultiSequencePairs(DemoBaseDataset):
 
         # TODO: add subsampling logic here if necessary
         if os.path.exists(descriptors_path):
-            descriptors_db = torch.load(descriptors_path, weights_only=False)
+            descriptors_db = load_retrieval_descriptors(descriptors_path)
         else:
             raise FileNotFoundError(
                 f"SALAD descriptors not found at {descriptors_path}. "

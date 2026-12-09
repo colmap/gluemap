@@ -5,20 +5,16 @@ import time
 import torch
 
 from gluemap.ff_inference.local_inference import create_local_inference
-from gluemap.math.scaling import rescale_intrinsics
 from gluemap.utils.colmap import write_to_colmap_format
+from gluemap.utils.frame_conversion import restore_predictions
+from gluemap.utils.inference_cache import (
+    dataset_cache_key,
+    load_inference_cache,
+    save_inference_cache,
+)
 from gluemap.utils.model_loader import load_models
 
 logger = logging.getLogger(__name__)
-
-
-def restore_intrinsics(intrinsics, images_change, inverse=False):
-    scales_curr = [images_change[j] for j in range(len(images_change))]
-    intrinscs_curr = [intrinsics[:, j] for j in range(len(scales_curr))]
-    intrinscs_curr = torch.stack(
-        rescale_intrinsics(intrinscs_curr, scales_curr, inverse=inverse), dim=1
-    )
-    return intrinscs_curr
 
 
 def _extrinsics_to_global(extrinsics):
@@ -127,9 +123,12 @@ def run_direct_inference_pipeline(
     timing["model_loading"] = time.perf_counter() - t0
 
     # Check cache
-    if getattr(args, "force_load", False) and os.path.exists(cache_file):
+    key = dataset_cache_key(dataset_pair, dataset_pair.intrinsics_mapping)
+    cached = load_inference_cache(
+        cache_file, key, enabled=getattr(args, "force_load", False)
+    )
+    if cached is not None:
         logger.info(f"  Loading cached result from {cache_file}")
-        cached = torch.load(cache_file, map_location="cpu", weights_only=False)
         global_rotations = cached["global_rotations"]
         global_centers = cached["global_centers"]
         global_intrinsics = cached["global_intrinsics"]
@@ -149,11 +148,12 @@ def run_direct_inference_pipeline(
             for i in range(N)
         ]
         force_square = getattr(dataset_pair, "force_square", True)
-        images, images_ori, images_change = load_and_preprocess_images(
+        images, _, images_change = load_and_preprocess_images(
             image_paths,
             image_size=518,
             patch_size=14,
             force_square=force_square,
+            quarter_turns_ccw=dataset_pair.quarter_turns_ccw,
         )
         images = images.unsqueeze(0).float()  # (1, N, 3, H, W)
         timing["image_loading"] = time.perf_counter() - t0
@@ -167,21 +167,24 @@ def run_direct_inference_pipeline(
         torch.cuda.synchronize()
         timing["forward_pass"] = time.perf_counter() - t0
 
-        # Step 4: Extract poses
+        # Step 4: Restore stored-frame geometry and extract global poses
         t0 = time.perf_counter()
-        extrinsics = predictions["extrinsics"]
-        intrinsics = predictions["intrinsics"]
-
-        # Convert extrinsics to global format
-        global_rotations, global_centers = _extrinsics_to_global(extrinsics)
-
-        # Rescale intrinsics from preprocessed to original image coordinates
-        intrinsics_rescaled = restore_intrinsics(intrinsics, images_change)
+        restore_predictions(
+            predictions,
+            images_change,
+            dataset_pair.images_shape_ori,
+            dataset_pair.quarter_turns_ccw,
+        )
+        global_rotations, global_centers = _extrinsics_to_global(
+            predictions["extrinsics"]
+        )
 
         # Build per-camera intrinsics
         num_cameras = max(dataset_pair.intrinsics_mapping.values()) + 1
         global_intrinsics = _build_global_intrinsics(
-            intrinsics_rescaled, dataset_pair.intrinsics_mapping, num_cameras
+            predictions["intrinsics"],
+            dataset_pair.intrinsics_mapping,
+            num_cameras,
         )
         timing["pose_extraction"] = time.perf_counter() - t0
 
@@ -191,13 +194,14 @@ def run_direct_inference_pipeline(
 
         # Save cache
         if rank == 0:
-            torch.save(
+            save_inference_cache(
+                cache_file,
+                key,
                 {
                     "global_rotations": global_rotations,
                     "global_centers": global_centers,
                     "global_intrinsics": global_intrinsics,
                 },
-                cache_file,
             )
 
     # Step 5: Write COLMAP output (rank 0 only)

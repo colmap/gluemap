@@ -3,7 +3,7 @@
 The dataset's ``_preload_images`` method builds ``self.intrinsics_mapping``
 (image-index -> camera-bucket-id) using ``args.intrinsics_mode``:
 ``SHARED``, ``PER_FOLDER``, or ``PER_CAMERA``. These tests pin down the
-expected mappings without touching disk: ``imagesize.get`` is mocked, and
+expected mappings without touching disk: the image metadata probe is mocked, and
 the image list is sized above the in-memory preload threshold so no tensors
 are loaded.
 """
@@ -18,7 +18,7 @@ def _make_dataset(images_list, images_shape_by_name, mode):
     """Construct a ``DemoBaseDataset`` and run its preload step.
 
     ``images_shape_by_name`` maps a path tail (the value in ``images_list``)
-    to the ``(width, height)`` tuple ``imagesize.get`` would return. The
+    to its stored ``(width, height)`` tuple. The
     list is padded to >=50 entries so the eager-preload branch is skipped.
     """
     pad_shape = (640, 480)
@@ -33,8 +33,9 @@ def _make_dataset(images_list, images_shape_by_name, mode):
     root = "/fake/root"
     prefix = root + "/"
 
-    def fake_imagesize_get(path):
-        return shape_lookup[path[len(prefix) :]]
+    def fake_read_image_size_and_rotation(path, **kwargs):
+        width, height = shape_lookup[path[len(prefix) :]]
+        return (height, width), 0
 
     args = argparse.Namespace(
         images_path=root,
@@ -45,7 +46,8 @@ def _make_dataset(images_list, images_shape_by_name, mode):
     ds.images_path = [args.images_path for _ in padded_list]
 
     with patch(
-        "gluemap.datasets.base.imagesize.get", side_effect=fake_imagesize_get
+        "gluemap.datasets.base.read_image_size_and_rotation",
+        side_effect=fake_read_image_size_and_rotation,
     ):
         ds._preload_images(args)
     return ds
