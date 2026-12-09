@@ -204,7 +204,7 @@ def restore_predictions(
     predictions: dict,
     images_change,
     stored_shapes: list[tuple[int, int]],
-    upright_turns: list[int],
+    quarter_turns_ccw: list[int],
 ) -> None:
     """Restore one prediction batch to the stored image frame.
 
@@ -214,7 +214,7 @@ def restore_predictions(
     tensor has a leading batch dimension of one.
     """
     for view, (change, shape, k) in enumerate(
-        zip(images_change, stored_shapes, upright_turns, strict=True)
+        zip(images_change, stored_shapes, quarter_turns_ccw, strict=True)
     ):
         pixel_transform = _pixels_to_stored(k, shape, change)
         for key in ("tracks", "tracks_virtual"):
@@ -229,12 +229,12 @@ def restore_predictions(
                 intrinsics[0, view], pixel_transform, k
             )
 
-    if any(upright_turns):
-        reference_turn = upright_turns[0]
+    if any(quarter_turns_ccw):
+        reference_turn = quarter_turns_ccw[0]
         if "extrinsics" in predictions:
             extrinsics = predictions["extrinsics"]
             extrinsics[0] = extrinsics_to_stored(
-                extrinsics[0], upright_turns, reference_turn
+                extrinsics[0], quarter_turns_ccw, reference_turn
             )
         if predictions.get("points3d_virtual") is not None:
             predictions["points3d_virtual"] = world_points_to_stored(

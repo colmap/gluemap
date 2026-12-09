@@ -211,7 +211,7 @@ class GluemapPipeline:
             predictions_dict,
             dataset.images_change,
             dataset.images_shape_ori,
-            dataset.images_rot90,
+            dataset.quarter_turns_ccw,
         )
         timing["restore_image_shape"] = time.perf_counter() - t0
 
@@ -368,19 +368,19 @@ class GluemapPipeline:
         predictions_dict: dict,
         images_change: torch.Tensor,
         images_shape_ori: list[tuple[int, int]],
-        images_rot90: list[int] | None = None,
+        quarter_turns_ccw: list[int] | None = None,
     ) -> dict:
         """Map star predictions to the stored image frame, in place.
 
         Undo the model resize and padding using ``images_change``. Then
-        undo the EXIF quarter turns using ``images_rot90`` and the stored
+        undo the EXIF quarter turns using ``quarter_turns_ccw`` and the stored
         image sizes. Mark tracks outside the stored image as invisible.
 
         Transform camera poses and virtual 3D points into the stored
         frame of the reference camera.
         """
-        if images_rot90 is None:
-            images_rot90 = [0] * len(images_shape_ori)
+        if quarter_turns_ccw is None:
+            quarter_turns_ccw = [0] * len(images_shape_ori)
         geometry_keys = (
             "tracks",
             "tracks_virtual",
@@ -398,7 +398,7 @@ class GluemapPipeline:
                 geometry,
                 [images_change[m] for m in members],
                 [images_shape_ori[m] for m in members],
-                [images_rot90[m] for m in members],
+                [quarter_turns_ccw[m] for m in members],
             )
             for key, value in geometry.items():
                 predictions_dict[key][idx] = value

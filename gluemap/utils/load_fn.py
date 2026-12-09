@@ -151,7 +151,7 @@ def load_and_preprocess_images(
     patch_size: int = 14,
     apply_exif_orientation: bool = True,
     *,
-    upright_turns: list[int] | None = None,
+    quarter_turns_ccw: list[int] | None = None,
 ) -> tuple[torch.Tensor, list[torch.Tensor], list[list[float]]]:
     """Read images from disk and preprocess them for the multi-view model.
 
@@ -168,7 +168,7 @@ def load_and_preprocess_images(
             resizing. The unresized tensors and resize parameters use the
             same pixel grid, either rotated or as stored in the file.
             Used when no precomputed turns are supplied.
-        upright_turns: Effective per-image turns from the metadata probe.
+        quarter_turns_ccw: Per-image CCW quarter turns from stored to upright.
             When supplied, pixel decoding does not read EXIF Orientation.
 
     Returns:
@@ -187,12 +187,14 @@ def load_and_preprocess_images(
 
     images_unresized = []
     # First process all images and collect their shapes
-    if upright_turns is not None and len(upright_turns) != len(image_path_list):
+    if quarter_turns_ccw is not None and len(quarter_turns_ccw) != len(
+        image_path_list
+    ):
         raise ValueError("Expected one upright turn per image")
     for i, image_path in enumerate(image_path_list):
         with Image.open(image_path) as image:
-            if upright_turns is not None:
-                turns = upright_turns[i]
+            if quarter_turns_ccw is not None:
+                turns = quarter_turns_ccw[i]
             else:
                 turns = (
                     upright_rot90(image, image_path)

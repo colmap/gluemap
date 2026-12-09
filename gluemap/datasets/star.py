@@ -27,7 +27,7 @@ class BaseStarDataset(DemoBaseDataset):
     subclass (typically built from two-view results) must populate
     ``valid_edges``, ``edge_scores``, ``sequential_edges``, ``N``,
     ``images_list``, ``images_path``, ``images_shape_ori`` (stored),
-    ``images_shape_upright`` and ``images_rot90`` (see
+    ``images_shape_upright`` and ``quarter_turns_ccw`` (see
     :meth:`DemoBaseDataset._preload_images`), and the optional global
     pose/intrinsics tables before calling :meth:`__post_init__`.
     """
@@ -329,7 +329,7 @@ class BaseStarDataset(DemoBaseDataset):
         global_intrinsics = None
         if self.global_rotations is not None:
             # Global poses are in the stored frame; the batch is upright.
-            if any(self.images_rot90[i] for i in indexes):
+            if any(self.quarter_turns_ccw[i] for i in indexes):
                 raise NotImplementedError(
                     "global poses for EXIF-rotated images are not mapped to "
                     "the upright frame; set orientation_mode: NONE"
