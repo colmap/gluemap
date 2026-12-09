@@ -94,7 +94,7 @@ class SaladRetrievalPipeline:
 
     @torch.no_grad()
     def _compute_descriptors(
-        self, images_list: list[str], rotations: list[int]
+        self, images_list: list[str], quarter_turns_ccw: list[int]
     ) -> torch.Tensor:
         """Compute SALAD descriptors for every image under args.images_path."""
         model = self._load_model()
@@ -109,7 +109,7 @@ class SaladRetrievalPipeline:
                 image_size=322,  # use the fixed 322 size for SALAD retrieval
                 patch_size=14,
                 force_square=True,
-                upright_turns=rotations[i : i + num_img],
+                quarter_turns_ccw=quarter_turns_ccw[i : i + num_img],
             )
             output = model(images.to(self.device)).cpu()
             descriptors.append(output)
@@ -127,17 +127,19 @@ class SaladRetrievalPipeline:
             path = os.path.join(base_path, file_name)
             images_list = get_image_list(self.args.images_path)
             apply_orientation = exif_orientation_enabled(self.args)
-            rotations = [
+            quarter_turns_ccw = [
                 read_upright_rot90(image) if apply_orientation else 0
                 for image in images_list
             ]
-            key = cache_key(images_list, rotations)
+            key = cache_key(images_list, quarter_turns_ccw)
             if (
                 load_inference_cache(path, key, enabled=self.args.force_load)
                 is None
             ):
                 logger.info("Computing SALAD descriptors...")
-                descriptors = self._compute_descriptors(images_list, rotations)
+                descriptors = self._compute_descriptors(
+                    images_list, quarter_turns_ccw
+                )
                 save_inference_cache(path, key, descriptors)
 
         if self.args.distributed:

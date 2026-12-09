@@ -62,7 +62,7 @@ class DemoBaseDataset:
         return [
             rotated_hw(*shape, k)
             for shape, k in zip(
-                self.images_shape_ori, self.images_rot90, strict=True
+                self.images_shape_ori, self.quarter_turns_ccw, strict=True
             )
         ]
 
@@ -133,7 +133,9 @@ class DemoBaseDataset:
                         image_size=self.image_size,
                         patch_size=self.patch_size,
                         force_square=self.force_square,
-                        upright_turns=[self.images_rot90[i] for i in indexes],
+                        quarter_turns_ccw=[
+                            self.quarter_turns_ccw[i] for i in indexes
+                        ],
                     )
                 )
             else:
@@ -170,7 +172,7 @@ class DemoBaseDataset:
         """Probe image shapes and, when feasible, eagerly preload all images.
 
         Read the stored height and width and the EXIF quarter turns for each
-        image. In ``ignore`` mode all turns are zero.
+        image. In ``NONE`` mode all turns are zero.
 
         Choose the model canvas from the shapes after those turns. Use a
         rectangular canvas only when all images share a landscape shape.
@@ -193,13 +195,14 @@ class DemoBaseDataset:
             )
         ]
         self.images_shape_ori = []
-        self.images_rot90 = []
+        # Per-image CCW quarter turns (0–3) from stored pixels to upright.
+        self.quarter_turns_ccw = []
         for path in tqdm(image_paths):
             shape, turns = read_image_size_and_rotation(
                 path, apply_exif_orientation=self.apply_exif_orientation
             )
             self.images_shape_ori.append(shape)
-            self.images_rot90.append(turns)
+            self.quarter_turns_ccw.append(turns)
 
         upright_shapes = self.images_shape_upright
         unique_shapes = set(upright_shapes)
@@ -248,7 +251,7 @@ class DemoBaseDataset:
                     image_size=self.image_size,
                     patch_size=self.patch_size,
                     force_square=self.force_square,
-                    upright_turns=self.images_rot90,
+                    quarter_turns_ccw=self.quarter_turns_ccw,
                 )
             )
             self.images_1024, self.images_change_1024 = (

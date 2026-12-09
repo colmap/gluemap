@@ -99,7 +99,7 @@ def test_star_cache_rejects_legacy_and_other_orientation(tmp_path, monkeypatch):
         images_path=[str(tmp_path)] * 2,
         images_list=["a.jpg", "b.jpg"],
         images_shape_ori=[(48, 64)] * 2,
-        images_rot90=[0, 0],
+        quarter_turns_ccw=[0, 0],
         image_size=518,
         patch_size=14,
         force_square=True,
@@ -113,11 +113,13 @@ def test_star_cache_rejects_legacy_and_other_orientation(tmp_path, monkeypatch):
     monkeypatch.setattr(
         pipeline,
         "_gather_outputs",
-        lambda outputs, indices, dataset: {"rotation": dataset.images_rot90[0]},
+        lambda outputs, indices, dataset: {
+            "rotation": dataset.quarter_turns_ccw[0]
+        },
     )
 
     assert pipeline.run(dataset)[0] == {"rotation": 0}
-    dataset.images_rot90[0] = 3
+    dataset.quarter_turns_ccw[0] = 3
     assert pipeline.run(dataset)[0] == {"rotation": 3}
     monkeypatch.setattr(
         pipeline,
@@ -374,7 +376,7 @@ def test_precomputed_turn_is_used_without_reading_exif(tmp_path, monkeypatch):
         lambda *_: pytest.fail("the decoder read EXIF a second time"),
     )
     _, images, _ = load_and_preprocess_images(
-        [str(path)], upright_turns=[turns]
+        [str(path)], quarter_turns_ccw=[turns]
     )
     assert images[0].shape[-2:] == (64, 32)
 

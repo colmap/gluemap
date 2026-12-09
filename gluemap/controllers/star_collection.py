@@ -65,7 +65,7 @@ class StarCollector:
             images_list = dataset_pair.images_list
             images_path = dataset_pair.images_path
             images_shape_ori = dataset_pair.images_shape_ori
-            images_rot90 = dataset_pair.images_rot90
+            quarter_turns_ccw = dataset_pair.quarter_turns_ccw
             images_unresized = (
                 dataset_pair.images_unresized
                 if hasattr(dataset_pair, "has_preloaded")
@@ -87,7 +87,7 @@ class StarCollector:
             images_list = sub["images_list"]
             images_path = sub["images_path"]
             images_shape_ori = sub["images_shape_ori"]
-            images_rot90 = sub["images_rot90"]
+            quarter_turns_ccw = sub["quarter_turns_ccw"]
             images_unresized = sub["images_unresized"]
             N = sub["N"]
 
@@ -111,7 +111,7 @@ class StarCollector:
             valid_edges
         )  # Initialize query points for each star structure
         dataset.images_shape_ori = images_shape_ori
-        dataset.images_rot90 = images_rot90
+        dataset.quarter_turns_ccw = quarter_turns_ccw
         dataset.force_square = dataset_pair.force_square
         dataset.sequential_edges = sequential_edges
 
@@ -267,7 +267,7 @@ class StarCollector:
         images_list = [dataset_pair.images_list[i] for i in kept]
         images_path = [dataset_pair.images_path[i] for i in kept]
         images_shape_ori = [dataset_pair.images_shape_ori[i] for i in kept]
-        images_rot90 = [dataset_pair.images_rot90[i] for i in kept]
+        quarter_turns_ccw = [dataset_pair.quarter_turns_ccw[i] for i in kept]
         if hasattr(dataset_pair, "has_preloaded"):
             images_unresized = [dataset_pair.images_unresized[i] for i in kept]
         else:
@@ -281,7 +281,7 @@ class StarCollector:
             "images_list": images_list,
             "images_path": images_path,
             "images_shape_ori": images_shape_ori,
-            "images_rot90": images_rot90,
+            "quarter_turns_ccw": quarter_turns_ccw,
             "images_unresized": images_unresized,
             "N": len(kept),
         }

@@ -209,7 +209,7 @@ def test_sift_keypoints_match_loaded_pixels(scene, mode):
     )[:, :2]
     ref = points_to_stored(
         torch.from_numpy(ref).double(),
-        dataset.images_rot90[0],
+        dataset.quarter_turns_ccw[0],
         dataset.images_shape_ori[0],
     ).numpy()
 

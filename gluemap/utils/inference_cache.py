@@ -14,7 +14,7 @@ def dataset_cache_key(dataset, groups=None) -> str:
         dataset.images_path,
         dataset.images_list,
         dataset.images_shape_ori,
-        dataset.images_rot90,
+        dataset.quarter_turns_ccw,
         dataset.image_size,
         dataset.patch_size,
         dataset.force_square,

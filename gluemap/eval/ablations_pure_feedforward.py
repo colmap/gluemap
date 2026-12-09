@@ -153,7 +153,7 @@ def run_direct_inference_pipeline(
             image_size=518,
             patch_size=14,
             force_square=force_square,
-            upright_turns=dataset_pair.images_rot90,
+            quarter_turns_ccw=dataset_pair.quarter_turns_ccw,
         )
         images = images.unsqueeze(0).float()  # (1, N, 3, H, W)
         timing["image_loading"] = time.perf_counter() - t0
@@ -173,7 +173,7 @@ def run_direct_inference_pipeline(
             predictions,
             images_change,
             dataset_pair.images_shape_ori,
-            dataset_pair.images_rot90,
+            dataset_pair.quarter_turns_ccw,
         )
         global_rotations, global_centers = _extrinsics_to_global(
             predictions["extrinsics"]
