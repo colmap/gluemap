@@ -6,13 +6,13 @@ import torch
 
 from gluemap.ff_inference.local_inference import create_local_inference
 from gluemap.utils.colmap import write_to_colmap_format
+from gluemap.utils.frame_conversion import restore_predictions
 from gluemap.utils.inference_cache import (
     dataset_cache_key,
     load_inference_cache,
     save_inference_cache,
 )
 from gluemap.utils.model_loader import load_models
-from gluemap.utils.orientation import restore_model_geometry
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +169,7 @@ def run_direct_inference_pipeline(
 
         # Step 4: Restore stored-frame geometry and extract global poses
         t0 = time.perf_counter()
-        restore_model_geometry(
+        restore_predictions(
             predictions,
             images_change,
             dataset_pair.images_shape_ori,

@@ -19,7 +19,7 @@ temp_path: ./tmp
 num_track_per_img: 1024
 max_num_tracks: null
 camera_model: SIMPLE_PINHOLE
-exif_orientation: apply   # apply | ignore: turn model inputs upright by EXIF
+orientation_mode: EXIF   # EXIF | NONE: turn model inputs upright by EXIF
 intrinsics_mode: SHARED
 num_neighbors: 100
 num_neighbors_sequential: 30

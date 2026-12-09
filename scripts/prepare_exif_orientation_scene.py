@@ -45,7 +45,7 @@ import pycolmap
 import torch
 from PIL import Image
 
-from gluemap.utils.orientation import (
+from gluemap.utils.frame_conversion import (
     intrinsics_to_stored,
     rot90_camera_rotation,
     rotated_hw,

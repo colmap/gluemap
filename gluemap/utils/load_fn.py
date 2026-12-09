@@ -3,24 +3,24 @@ import torch.nn.functional as F
 from PIL import Image
 from torchvision import transforms as TF
 
-from gluemap.utils.orientation import rot90_image, upright_rot90
+from gluemap.utils.frame_conversion import rot90_image, upright_rot90
 
 
 def exif_orientation_enabled(args) -> bool:
-    """Return whether ``args.exif_orientation`` asks to apply EXIF Orientation.
+    """Return whether ``args.orientation_mode`` asks to apply EXIF Orientation.
 
-    ``"apply"`` (default) gives the feed-forward models every image turned
-    upright by its EXIF Orientation tag; ``"ignore"`` gives them the stored
+    ``"EXIF"`` (default) gives the feed-forward models every image turned
+    upright by its EXIF Orientation tag; ``"NONE"`` gives them the stored
     pixels. Either way, cameras, keypoints and outputs stay in the stored
-    frame (see :mod:`gluemap.utils.orientation`). Images without an
+    frame (see :mod:`gluemap.utils.frame_conversion`). Images without an
     Orientation tag behave identically under both.
     """
-    mode = getattr(args, "exif_orientation", "apply")
-    if mode not in ("apply", "ignore"):
+    mode = getattr(args, "orientation_mode", "EXIF")
+    if mode not in ("EXIF", "NONE"):
         raise ValueError(
-            f"exif_orientation must be 'apply' or 'ignore', got {mode!r}"
+            f"orientation_mode must be 'EXIF' or 'NONE', got {mode!r}"
         )
-    return mode == "apply"
+    return mode == "EXIF"
 
 
 def load_and_preprocess_images_inner(

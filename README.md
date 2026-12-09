@@ -123,7 +123,7 @@ The most-touched knobs:
 | `path_feedforward` | Checkpoint for the chosen multi-view model. |
 | `path_retrieval` / `path_tracker` / `path_dg` | SALAD / VGGSfM / Doppelgangers++ checkpoints. |
 | `camera_model` | COLMAP camera model (default `SIMPLE_PINHOLE`). |
-| `exif_orientation` | `apply` (default) rotates image inputs to the orientation specified by the EXIF metadata before passing it to neural network models. `ignore` passes the images unrotated. Missing, mirrored, or invalid EXIF orientation tags leave the input as stored. Regardless of mode, camera, keypoint, and pose outputs are always relative to the image as stored, without EXIF rotation. |
+| `orientation_mode` | `EXIF` (default) rotates image inputs to the orientation specified by the EXIF metadata before passing it to neural network models. `NONE` passes the images unrotated. Missing, mirrored, or invalid EXIF orientation tags leave the input as stored. Regardless of mode, camera, keypoint, and pose outputs are always relative to the image as stored, without EXIF rotation. |
 | `intrinsics_mode` | Intrinsics-bucketing strategy: `SHARED` (one camera per unique image shape, default), `PER_FOLDER` (one camera per `(dirname, shape)` pair), or `PER_CAMERA` (one camera per image). |
 | `num_neighbors` | Neighbors per image in the retrieval graph (default `100`). |
 | `is_sequential` / `sample_frequency` | Use temporal pairing for ordered video; subsample every Nth frame. |

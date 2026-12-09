@@ -50,7 +50,7 @@ def upright_rot90(image: Image.Image, image_path: str) -> int:
     return 0
 
 
-def read_image_geometry(
+def read_image_size_and_rotation(
     image_path: str, *, apply_exif_orientation: bool = True
 ) -> tuple[tuple[int, int], int]:
     """Probe stored (height, width) and upright turns without decoding."""
@@ -68,7 +68,7 @@ def read_upright_rot90(image_path: str) -> int:
     Reads metadata without decoding pixels. Missing or unsupported tags
     produce zero turns.
     """
-    return read_image_geometry(image_path)[1]
+    return read_image_size_and_rotation(image_path)[1]
 
 
 def rotated_hw(height: int, width: int, k: int) -> tuple[int, int]:
@@ -200,17 +200,18 @@ def world_points_to_stored(points: torch.Tensor, world_k: int) -> torch.Tensor:
     return points @ world
 
 
-def restore_model_geometry(
+def restore_predictions(
     predictions: dict,
     images_change,
     stored_shapes: list[tuple[int, int]],
     upright_turns: list[int],
 ) -> None:
-    """Restore a single model prediction batch in place.
+    """Restore one prediction batch to the stored image frame.
 
-    Tracks and intrinsics start on the resized, padded model canvas.
-    Poses use upright camera axes, with the world at the first view.
-    Each supplied geometry tensor has a leading batch dimension of one.
+    Undo padding, resize, and upright rotation for tracks and intrinsics.
+    Convert poses to the stored camera axes and virtual points to the first
+    view's stored camera frame. Update predictions in place. Each supplied
+    tensor has a leading batch dimension of one.
     """
     for view, (change, shape, k) in enumerate(
         zip(images_change, stored_shapes, upright_turns, strict=True)

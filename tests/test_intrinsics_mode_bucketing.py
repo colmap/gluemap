@@ -33,7 +33,7 @@ def _make_dataset(images_list, images_shape_by_name, mode):
     root = "/fake/root"
     prefix = root + "/"
 
-    def fake_read_image_geometry(path, **kwargs):
+    def fake_read_image_size_and_rotation(path, **kwargs):
         width, height = shape_lookup[path[len(prefix) :]]
         return (height, width), 0
 
@@ -46,8 +46,8 @@ def _make_dataset(images_list, images_shape_by_name, mode):
     ds.images_path = [args.images_path for _ in padded_list]
 
     with patch(
-        "gluemap.datasets.base.read_image_geometry",
-        side_effect=fake_read_image_geometry,
+        "gluemap.datasets.base.read_image_size_and_rotation",
+        side_effect=fake_read_image_size_and_rotation,
     ):
         ds._preload_images(args)
     return ds
