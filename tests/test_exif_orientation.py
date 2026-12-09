@@ -105,7 +105,9 @@ def test_star_cache_rejects_legacy_and_other_orientation(tmp_path, monkeypatch):
         force_square=True,
         stars=[np.array([0, 1])],
     )
-    torch.save({"rotation": "legacy"}, tmp_path / pipeline.file_name)
+    cache_path = tmp_path / pipeline.file_name
+    torch.save({"rotation": "legacy"}, cache_path)
+    original_cache = cache_path.read_bytes()
     monkeypatch.setattr(pipeline, "_make_dataloader", lambda dataset: dataset)
     monkeypatch.setattr(
         pipeline, "_run_inference", lambda dataset: ([], [], [], {}, 0.0)
@@ -118,7 +120,13 @@ def test_star_cache_rejects_legacy_and_other_orientation(tmp_path, monkeypatch):
         },
     )
 
+    with pytest.raises(RuntimeError, match="--orientation_mode=NONE"):
+        pipeline.run(dataset)
+    assert cache_path.read_bytes() == original_cache
+
+    args.rerun_from = "star"
     assert pipeline.run(dataset)[0] == {"rotation": 0}
+    args.rerun_from = None
     dataset.quarter_turns_ccw[0] = 3
     assert pipeline.run(dataset)[0] == {"rotation": 3}
     monkeypatch.setattr(
@@ -142,14 +150,20 @@ def test_retrieval_cache_follows_effective_rotation(tmp_path, monkeypatch):
     )
     pipeline = SaladRetrievalPipeline(args, 1, 0, device="cpu")
     descriptors_path = tmp_path / pipeline.file_name
-    torch.save(torch.tensor([-1]), descriptors_path)
+    torch.save(torch.tensor([[-1]]), descriptors_path)
     monkeypatch.setattr(
         pipeline,
         "_compute_descriptors",
-        lambda images, turns: torch.tensor(turns),
+        lambda *_: pytest.fail("legacy descriptors should be reused"),
     )
     pipeline.run()
-    assert not load_retrieval_descriptors(descriptors_path).item()
+    assert load_retrieval_descriptors(descriptors_path).item() == -1
+    assert "cache_key" in torch.load(descriptors_path, weights_only=True)
+    monkeypatch.setattr(
+        pipeline,
+        "_compute_descriptors",
+        lambda images, turns: torch.tensor(turns).unsqueeze(-1),
+    )
     args.orientation_mode = "EXIF"
     pipeline.run()
     assert load_retrieval_descriptors(descriptors_path).item()

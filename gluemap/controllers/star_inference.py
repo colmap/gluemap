@@ -163,7 +163,19 @@ class StarInferencePipeline(BaseInferencePipeline):
     _rerun_from_triggers: ClassVar[frozenset[str] | None] = None
     _profiling_label: ClassVar[str] = "Star inference"
 
-    def _prepare_legacy_cache(self, outputs: dict) -> dict:
+    def _prepare_legacy_cache(self, outputs: dict, dataset) -> dict:
+        indexes = outputs["indexes"]
+        if len(indexes) != len(dataset.stars) or any(
+            not np.array_equal(cached, current)
+            for cached, current in zip(indexes, dataset.stars, strict=True)
+        ):
+            raise ValueError(
+                "cached image groups do not match the current stars"
+            )
+        if len(outputs["points3d_virtual"]) != len(indexes):
+            raise ValueError(
+                "cached virtual points do not cover the current stars"
+            )
         # Legacy files may already have inverse-resized their virtual tracks.
         # The saved 3D points and cameras still project onto the model canvas.
         tracks = [

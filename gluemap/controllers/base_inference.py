@@ -10,12 +10,14 @@ import torch
 from torch.utils.data.distributed import DistributedSampler
 from tqdm import tqdm
 
-from gluemap.utils.gpu import all_gather_object_cpu, synchronize
+from gluemap.utils.gpu import all_gather_object_cpu
 from gluemap.utils.inference_cache import (
     dataset_cache_key,
     load_inference_cache,
     save_inference_cache,
+    synchronize_cache_errors,
 )
+from gluemap.utils.load_fn import exif_orientation_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +116,7 @@ class BaseInferencePipeline(abc.ABC):
     ) -> dict:
         """Optional final pass over the combined dict (e.g. attach metadata)."""
 
-    def _prepare_legacy_cache(self, outputs: dict) -> dict:
+    def _prepare_legacy_cache(self, outputs: dict, dataset) -> dict:
         """Prepare a raw prediction cache for the current pipeline."""
         return outputs
 
@@ -251,12 +253,10 @@ class BaseInferencePipeline(abc.ABC):
         cache_path = os.path.join(args.curr_path, self.file_name)
 
         rerun = getattr(args, "rerun_from", None)
-        trig = self._rerun_from_triggers
-        if rerun is not None and (trig is None or rerun in trig):
-            if self.rank == 0 and os.path.exists(cache_path):
-                os.remove(cache_path)
-                logger.info(f"[rerun_from={rerun}] Deleted {cache_path}")
-            synchronize()
+        triggers = self._rerun_from_triggers
+        rerun_stage = rerun is not None and (
+            triggers is None or rerun in triggers
+        )
 
         batch_times: list[float] = []
         extra_timings: dict[str, list[float]] = {}
@@ -264,12 +264,29 @@ class BaseInferencePipeline(abc.ABC):
 
         if hasattr(dataset, "stars"):
             groups = [star.tolist() for star in dataset.stars]
+            cache_stage = "star"
         else:
             groups = dataset.pairs.tolist()
+            cache_stage = "twoview"
         key = dataset_cache_key(dataset, groups)
-        global_outputs = load_inference_cache(
-            cache_path, key, enabled=args.force_load
-        )
+        global_outputs = None
+        with synchronize_cache_errors(self.world_size):
+            if rerun_stage:
+                if self.rank == 0 and os.path.exists(cache_path):
+                    os.remove(cache_path)
+                    logger.info(f"[rerun_from={rerun}] Deleted {cache_path}")
+            else:
+                global_outputs = load_inference_cache(
+                    cache_path,
+                    key,
+                    enabled=args.force_load,
+                    prepare_legacy=lambda outputs: self._prepare_legacy_cache(
+                        outputs, dataset
+                    ),
+                    allow_legacy=not exif_orientation_enabled(args),
+                    cache_stage=cache_stage,
+                    write_migration=self.rank == 0,
+                )
         cache_miss = global_outputs is None
         if self.world_size > 1:
             # All ranks must agree before entering distributed inference.
