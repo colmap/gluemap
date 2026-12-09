@@ -8,11 +8,11 @@ from tqdm import tqdm
 
 from gluemap.datasets.utils import get_image_list
 from gluemap.utils.frame_conversion import read_upright_rot90
-from gluemap.utils.gpu import synchronize
 from gluemap.utils.inference_cache import (
     cache_key,
     load_inference_cache,
     save_inference_cache,
+    synchronize_cache_errors,
 )
 from gluemap.utils.load_fn import (
     exif_orientation_enabled,
@@ -79,19 +79,6 @@ class SaladRetrievalPipeline:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    def _maybe_delete_retrieval_cache(self) -> None:
-        """Delete cached descriptor file on ``rerun_from == "retrieval"``."""
-        if (
-            self.rank != 0
-            or getattr(self.args, "rerun_from", None) != "retrieval"
-        ):
-            return
-        base_path = self.args.curr_processed or self.args.curr_path
-        path = os.path.join(base_path, self.file_name)
-        if os.path.exists(path):
-            os.remove(path)
-            logger.info(f"[rerun_from=retrieval] Deleted {path}")
-
     @torch.no_grad()
     def _compute_descriptors(
         self, images_list: list[str], quarter_turns_ccw: list[int]
@@ -122,9 +109,16 @@ class SaladRetrievalPipeline:
         if file_name is None:
             file_name = self.file_name
 
-        if self.rank == 0:
+        with synchronize_cache_errors(self.world_size):
+            if self.rank != 0:
+                return
             base_path = self.args.curr_processed or self.args.curr_path
             path = os.path.join(base_path, file_name)
+            rerun = getattr(self.args, "rerun_from", None) == "retrieval"
+            if rerun and os.path.isfile(path):
+                os.remove(path)
+                logger.info(f"[rerun_from=retrieval] Deleted {path}")
+
             images_list = get_image_list(self.args.images_path)
             apply_orientation = exif_orientation_enabled(self.args)
             quarter_turns_ccw = [
@@ -132,8 +126,28 @@ class SaladRetrievalPipeline:
                 for image in images_list
             ]
             key = cache_key(images_list, quarter_turns_ccw)
+
+            def prepare_legacy(descriptors):
+                if (
+                    not isinstance(descriptors, torch.Tensor)
+                    or descriptors.ndim != 2
+                    or len(descriptors) != len(images_list)
+                ):
+                    raise ValueError(
+                        "cached descriptors do not match the image count"
+                    )
+                return descriptors
+
             if (
-                load_inference_cache(path, key, enabled=self.args.force_load)
+                rerun
+                or load_inference_cache(
+                    path,
+                    key,
+                    enabled=self.args.force_load,
+                    prepare_legacy=prepare_legacy,
+                    allow_legacy=not apply_orientation,
+                    cache_stage="retrieval",
+                )
                 is None
             ):
                 logger.info("Computing SALAD descriptors...")
@@ -141,9 +155,6 @@ class SaladRetrievalPipeline:
                     images_list, quarter_turns_ccw
                 )
                 save_inference_cache(path, key, descriptors)
-
-        if self.args.distributed:
-            synchronize()
 
     def run(
         self,
@@ -156,8 +167,6 @@ class SaladRetrievalPipeline:
             and ``timing`` contains ``model_loading``, ``image_retrieval`` and
             ``total`` seconds.
         """
-        self._maybe_delete_retrieval_cache()
-
         t0 = time.perf_counter()
         self._run_retrieval()
         t2 = time.perf_counter()
@@ -199,20 +208,19 @@ class SaladRetrievalPipeline:
         processed_root = self.args.curr_processed or self.args.write_path
         curr_path_root = self.args.write_path
         retrieval_times = {}
-        for dataset in datasets:
-            self.args.images_path = f"{images_path_root}/{dataset}"
-            self.args.curr_processed = f"{processed_root}/{dataset}"
-            self.args.curr_path = f"{curr_path_root}/{dataset}"
-            self._maybe_delete_retrieval_cache()
-            t_ds_start = time.perf_counter()
-            self._run_retrieval()
-            t_ds_end = time.perf_counter()
-            retrieval_times[dataset] = t_ds_end - t_ds_start
-
-        # Restore original paths
-        self.args.images_path = images_path_root
-        self.args.curr_processed = processed_root
-        self.args.curr_path = curr_path_root
+        try:
+            for dataset in datasets:
+                self.args.images_path = f"{images_path_root}/{dataset}"
+                self.args.curr_processed = f"{processed_root}/{dataset}"
+                self.args.curr_path = f"{curr_path_root}/{dataset}"
+                t_ds_start = time.perf_counter()
+                self._run_retrieval()
+                t_ds_end = time.perf_counter()
+                retrieval_times[dataset] = t_ds_end - t_ds_start
+        finally:
+            self.args.images_path = images_path_root
+            self.args.curr_processed = processed_root
+            self.args.curr_path = curr_path_root
 
         t2 = time.perf_counter()
         # Model loading is lazy and happens on the first cache-miss dataset.
