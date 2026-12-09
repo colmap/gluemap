@@ -1,4 +1,4 @@
-"""Tests for EXIF orientation handling (:mod:`gluemap.utils.orientation`).
+"""Tests for EXIF orientation handling (:mod:`gluemap.utils.frame_conversion`).
 
 GLUEMAP keeps all geometry in the stored image frame, as COLMAP does, and
 only turns the images upright for the feed-forward models. These tests pin
@@ -21,22 +21,22 @@ from gluemap.controllers.image_retrieval import SaladRetrievalPipeline
 from gluemap.controllers.star_inference import StarInferencePipeline
 from gluemap.datasets.utils import load_retrieval_descriptors
 from gluemap.estimators.covisibility_extraction import CovisibilityExtraction
-from gluemap.utils.load_fn import (
-    calculate_image_shapes,
-    exif_orientation_enabled,
-    load_and_preprocess_images,
-)
-from gluemap.utils.orientation import (
+from gluemap.utils.frame_conversion import (
     extrinsics_to_stored,
     intrinsics_to_stored,
     points_to_stored,
-    read_image_geometry,
+    read_image_size_and_rotation,
     read_upright_rot90,
     rot90_camera_rotation,
     rot90_image,
     rot90_pixel_transform,
     rotated_hw,
     world_points_to_stored,
+)
+from gluemap.utils.load_fn import (
+    calculate_image_shapes,
+    exif_orientation_enabled,
+    load_and_preprocess_images,
 )
 
 ROTATIONS = {1: 0, 3: 2, 6: 3, 8: 1}  # EXIF orientation -> CCW turns
@@ -136,7 +136,7 @@ def test_retrieval_cache_follows_effective_rotation(tmp_path, monkeypatch):
         curr_processed=None,
         distributed=False,
         force_load=True,
-        exif_orientation="ignore",
+        orientation_mode="NONE",
     )
     pipeline = SaladRetrievalPipeline(args, 1, 0, device="cpu")
     descriptors_path = tmp_path / pipeline.file_name
@@ -148,7 +148,7 @@ def test_retrieval_cache_follows_effective_rotation(tmp_path, monkeypatch):
     )
     pipeline.run()
     assert not load_retrieval_descriptors(descriptors_path).item()
-    args.exif_orientation = "apply"
+    args.orientation_mode = "EXIF"
     pipeline.run()
     assert load_retrieval_descriptors(descriptors_path).item()
     monkeypatch.setattr(
@@ -366,7 +366,7 @@ def test_virtual_tracks_are_restored_once_with_tracker_predictions():
 def test_precomputed_turn_is_used_without_reading_exif(tmp_path, monkeypatch):
     path = tmp_path / "img.jpg"
     _save_with_orientation(_textured_image(64, 32), path, 6)
-    shape, turns = read_image_geometry(str(path))
+    shape, turns = read_image_size_and_rotation(str(path))
     assert (shape, turns) == ((32, 64), 3)
 
     monkeypatch.setattr(
@@ -418,14 +418,12 @@ def test_pixel_loader_frame(tmp_path, apply):
 
 def test_exif_orientation_setting():
     assert exif_orientation_enabled(argparse.Namespace())
-    assert exif_orientation_enabled(
-        argparse.Namespace(exif_orientation="apply")
-    )
+    assert exif_orientation_enabled(argparse.Namespace(orientation_mode="EXIF"))
     assert not exif_orientation_enabled(
-        argparse.Namespace(exif_orientation="ignore")
+        argparse.Namespace(orientation_mode="NONE")
     )
     with pytest.raises(ValueError):
-        exif_orientation_enabled(argparse.Namespace(exif_orientation="raw"))
+        exif_orientation_enabled(argparse.Namespace(orientation_mode="raw"))
 
 
 def _textured_image(width, height, seed=0):
@@ -451,7 +449,7 @@ def _extract(database_path, image_dir, names):
     return pycolmap.Database.open(str(database_path))
 
 
-@pytest.mark.parametrize("mode", ["apply", "ignore"])
+@pytest.mark.parametrize("mode", ["EXIF", "NONE"])
 def test_datasets_carry_exif_setting(monkeypatch, mode):
     """Every dataset that loads pixels must know the setting, including the
     star dataset, which does not call ``DemoBaseDataset.__init__``."""
@@ -466,7 +464,7 @@ def test_datasets_carry_exif_setting(monkeypatch, mode):
             return self
 
     monkeypatch.setattr(star, "ALIKED", _NoExtractor)
-    args = argparse.Namespace(exif_orientation=mode)
-    expected = mode == "apply"
+    args = argparse.Namespace(orientation_mode=mode)
+    expected = mode == "EXIF"
     assert DemoBaseDataset(args).apply_exif_orientation is expected
     assert star.BaseStarDataset(args).apply_exif_orientation is expected

@@ -19,7 +19,7 @@ from PIL import Image, ImageFilter
 from gluemap.controllers.star_collection import StarCollector
 from gluemap.datasets.base import DemoBaseDataset
 from gluemap.utils.colmap import prepare_sift_database
-from gluemap.utils.orientation import points_to_stored
+from gluemap.utils.frame_conversion import points_to_stored
 
 VIEW_W, VIEW_H = 240, 320  # portrait, as viewed
 TAGGED = "a_tagged.jpg"  # sorted first, so its camera seeds its group
@@ -56,7 +56,7 @@ def _dataset(images_path, mode):
         images_path=images_path,
         intrinsics_mode="SHARED",
         camera_model="SIMPLE_RADIAL",
-        exif_orientation=mode,
+        orientation_mode=mode,
     )
     dataset = DemoBaseDataset(args, patch_size=14)
     dataset.images_list = list(NAMES)
@@ -79,7 +79,7 @@ def _sift_database(dataset, images_path, write_dir):
     return pycolmap.Database.open(str(write_dir / "database_sift.db"))
 
 
-@pytest.mark.parametrize("mode", ["apply", "ignore"])
+@pytest.mark.parametrize("mode", ["EXIF", "NONE"])
 def test_probed_sizes_match_their_frames(scene, mode):
     """The upright shape is that of the pixels the models see; the stored
     shape is the file's. The tagged image is portrait only when upright."""
@@ -93,7 +93,7 @@ def test_probed_sizes_match_their_frames(scene, mode):
         (VIEW_W, VIEW_H),
         (VIEW_H, VIEW_W),
     ]
-    tagged_upright = (VIEW_H, VIEW_W) if mode == "apply" else (VIEW_W, VIEW_H)
+    tagged_upright = (VIEW_H, VIEW_W) if mode == "EXIF" else (VIEW_W, VIEW_H)
     assert loaded[0] == tagged_upright
 
 
@@ -128,7 +128,7 @@ def test_rectangular_star_restores_from_actual_canvas(tmp_path, monkeypatch):
     assert all(change[2:] == [0, 0] for change in changes)
 
 
-@pytest.mark.parametrize("mode", ["apply", "ignore"])
+@pytest.mark.parametrize("mode", ["EXIF", "NONE"])
 def test_sift_cameras_match_stored_size(scene, mode):
     """Every image's database camera must describe its stored frame.
 
@@ -158,7 +158,7 @@ def test_sift_cameras_match_stored_size(scene, mode):
     assert not mismatches, mismatches
 
 
-@pytest.mark.parametrize("mode", ["apply", "ignore"])
+@pytest.mark.parametrize("mode", ["EXIF", "NONE"])
 def test_sift_keypoints_match_loaded_pixels(scene, mode):
     """Keypoints of the tagged image must be in its stored frame.
 

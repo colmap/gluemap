@@ -25,7 +25,7 @@ from gluemap.utils.colmap import (
     sift_database_has_pairs,
     write_to_colmap_format,
 )
-from gluemap.utils.orientation import restore_model_geometry
+from gluemap.utils.frame_conversion import restore_predictions
 
 logger = logging.getLogger(__name__)
 
@@ -394,7 +394,7 @@ class GluemapPipeline:
                 for key in geometry_keys
                 if predictions_dict.get(key) is not None
             }
-            restore_model_geometry(
+            restore_predictions(
                 geometry,
                 [images_change[m] for m in members],
                 [images_shape_ori[m] for m in members],

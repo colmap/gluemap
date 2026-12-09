@@ -6,13 +6,16 @@ import numpy as np
 import torch
 from tqdm import tqdm
 
+from gluemap.utils.frame_conversion import (
+    read_image_size_and_rotation,
+    rotated_hw,
+)
 from gluemap.utils.load_fn import (
     exif_orientation_enabled,
     load_and_preprocess_images,
     load_and_preprocess_images_1024,
     load_and_preprocess_images_inner,
 )
-from gluemap.utils.orientation import read_image_geometry, rotated_hw
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +35,7 @@ class DemoBaseDataset:
         Args:
             args: Parsed CLI/config namespace. Reads optional
                 ``camera_model`` (default ``SIMPLE_PINHOLE``) and
-                ``exif_orientation`` (default ``apply``).
+                ``orientation_mode`` (default ``EXIF``).
             patch_size: Patch side length the network expects. ``14``
                 bumps ``image_size`` to ``518`` (DINO/Pi3-style models);
                 anything else sets ``image_size`` to ``512``.
@@ -192,7 +195,7 @@ class DemoBaseDataset:
         self.images_shape_ori = []
         self.images_rot90 = []
         for path in tqdm(image_paths):
-            shape, turns = read_image_geometry(
+            shape, turns = read_image_size_and_rotation(
                 path, apply_exif_orientation=self.apply_exif_orientation
             )
             self.images_shape_ori.append(shape)

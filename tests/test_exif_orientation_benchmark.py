@@ -24,7 +24,7 @@ import torch
 import yaml
 
 from gluemap.datasets.utils import get_image_list
-from gluemap.utils.orientation import read_upright_rot90
+from gluemap.utils.frame_conversion import read_upright_rot90
 
 REPO = Path(__file__).resolve().parents[1]
 CHECKPOINTS = {

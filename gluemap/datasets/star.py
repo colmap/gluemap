@@ -38,7 +38,7 @@ class BaseStarDataset(DemoBaseDataset):
         Args:
             args: Parsed CLI/config namespace. Reads optional
                 ``num_track_per_img`` (default ``1024``) and
-                ``exif_orientation`` (default ``apply``).
+                ``orientation_mode`` (default ``EXIF``).
         """
         self.image_size = 518
         self.patch_size = 14
@@ -331,7 +331,7 @@ class BaseStarDataset(DemoBaseDataset):
             if any(self.images_rot90[i] for i in indexes):
                 raise NotImplementedError(
                     "global poses for EXIF-rotated images are not mapped to "
-                    "the upright frame; set exif_orientation: ignore"
+                    "the upright frame; set orientation_mode: NONE"
                 )
             # subsample the rotations, centers, intrinsics
             global_rotations = [self.global_rotations[i] for i in indexes]
