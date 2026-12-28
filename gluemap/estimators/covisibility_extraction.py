@@ -8,7 +8,6 @@ from gluemap.math.geometry import (
     project_tracks,
     unproject,
 )
-from gluemap.math.scaling import rescale_tracks_single
 
 
 def _calculate_index_mappings(
@@ -62,16 +61,12 @@ class CovisibilityExtraction:
     def __init__(
         self,
         check_consistency: bool = False,
-        include_track: bool = True,
     ) -> None:
         self.check_consistency = check_consistency
-        self.include_track = include_track
 
     def main(
         self,
         predictions: dict,
-        indexes: torch.Tensor,
-        images_change: torch.Tensor,
     ) -> tuple[
         torch.Tensor,
         torch.Tensor,
@@ -87,18 +82,15 @@ class CovisibilityExtraction:
         samples virtual tracks on a coarse grid.
 
         Args:
-            predictions: Two-view inference output with at least
-                ``"extrinsics"``, ``"intrinsics"``, ``"depth"``,
-                ``"depth_conf"`` and optionally ``"track"``.
-            indexes: Per-batch image indices used to rescale tracks back to
-                the original image resolution.
-            images_change: Per-image (scale_x, scale_y, offset_x, offset_y)
-                used to rescale virtual tracks.
+            predictions: Multi-view inference output with ``"extrinsics"``,
+                ``"intrinsics"`` and ``"depth"``. Includes ``"depth_conf"``
+                when checking reprojection consistency.
 
         Returns:
             Tuple of CPU tensors
             ``(extrinsics, intrinsics, scores, tracks_virtual,
-            points3d_virtual, valid_virtual)``.
+            points3d_virtual, valid_virtual)``. Virtual tracks are on the
+            model canvas, like the intrinsics used to project them.
         """
         extrinsics = predictions["extrinsics"]
         intrinsics = predictions["intrinsics"]
@@ -119,18 +111,11 @@ class CovisibilityExtraction:
                 depth_transformed, extrinsics, intrinsics
             )
 
-        tracks_virtual, points3d_virtual, isnegative_virtual, valid_virtual = (
+        tracks_virtual, points3d_virtual, _, valid_virtual = (
             self._calculate_virtual_tracks(
                 predictions["depth"], extrinsics, intrinsics, valid_mask
             )
         )
-
-        if "track" in predictions and self.include_track:
-            for i in range(indexes.shape[0]):
-                for j, _idx_inner in enumerate(indexes[i].tolist()):
-                    tracks_virtual[i, j] = rescale_tracks_single(
-                        tracks_virtual[i, j], images_change[i][j]
-                    )
 
         return (
             extrinsics.cpu(),

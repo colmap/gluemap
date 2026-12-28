@@ -1,5 +1,5 @@
 [build-system]
-requires = ["scikit-build-core>=0.10", "pybind11>=3.0"]
+requires = ["scikit-build-core>=0.10", "pybind11>=3.0,<3.1"]
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -15,13 +15,14 @@ dependencies = [
     "scipy==1.17.1",
     "torch==2.4.1",
     "torchvision==0.19.1",
-    "pycolmap-cuda12==4.0.4",
+    "pycolmap-cuda12==4.2.1",
     "pyceres==2.6",
     "h5py==3.16.0",
     "networkx==3.6.1",
     "Pillow==12.2.0",
     "tqdm==4.67.3",
     "einops==0.8.2",
+    "kornia==0.8.2",
     "imagesize==2.0.0",
     "safetensors==0.7.0",
     "pyyaml==6.0.3",
