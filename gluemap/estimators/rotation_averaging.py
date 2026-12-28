@@ -247,6 +247,12 @@ def rotation_averaging_pycolmap(
     """
     Rotation averaging using pycolmap's L1+IRLS solver with MST initialization.
 
+    Edges are weighted by their pose score: each edge's score is stored in
+    ``PoseGraphEdge.num_matches`` and the solver uses
+    ``RotationAveragingReweighting.INLIER_MATCH_COUNT`` (pycolmap >= 4.2).
+    With older pycolmap versions a warning is logged and the edges are
+    weighted uniformly.
+
     Args:
         prediction_dict: Star inference output with ``"indexes"``,
             ``"pose_scores"`` and ``"extrinsics"``.
@@ -311,6 +317,8 @@ def rotation_averaging_pycolmap(
             translation=t,
         )
         edge = pycolmap.PoseGraphEdge(cam2_from_cam1=rigid)
+        # Encode the pose score as the edge weight for INLIER_MATCH_COUNT
+        # reweighting below.
         edge.num_matches = max(int(score * 1000), 1)
         pose_graph.add_edge(idx1, idx2, edge)
 
@@ -318,6 +326,19 @@ def rotation_averaging_pycolmap(
     options = pycolmap.RotationEstimatorOptions()
     options.max_rotation_error_deg = max_rotation_error_deg
     options.weight_type = pycolmap.RotationWeightType.GEMAN_MCCLURE
+    if hasattr(pycolmap, "RotationAveragingReweighting") and hasattr(
+        options, "reweighting"
+    ):
+        options.reweighting = (
+            pycolmap.RotationAveragingReweighting.INLIER_MATCH_COUNT
+        )
+    else:
+        logger.warning(
+            f"pycolmap {pycolmap.__version__} does not support weighted "
+            "rotation averaging (RotationAveragingReweighting, added in "
+            "pycolmap 4.2); falling back to unweighted rotation averaging. "
+            "Upgrade pycolmap to >= 4.2 to get a better result."
+        )
 
     # Solve
     success = pycolmap.run_rotation_averaging(
