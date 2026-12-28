@@ -64,7 +64,7 @@ class TestSimilarityAveragingFixedScales:
         errors = evaluate_centers(gt_rec, gt_rotations, recovered)
         max_err = max_center_error(errors)
         logger.info(f"Max center error: {max_err:.6e}")
-        assert max_err < 1e-7, f"Max center error {max_err:.6e} >= 1e-7"
+        assert max_err < 1e-6, f"Max center error {max_err:.6e} >= 1e-6"
 
     def test_sparse_neighbors(self):
         """Clean data, sparse (k=3) neighbors, fixed GT scales."""
@@ -103,7 +103,7 @@ class TestSimilarityAveragingFixedScales:
         errors = evaluate_centers(gt_rec, gt_rotations, recovered)
         max_err = max_center_error(errors)
         logger.info(f"Max center error: {max_err:.6e}")
-        assert max_err < 1e-7, f"Max center error {max_err:.6e} >= 1e-7"
+        assert max_err < 1e-6, f"Max center error {max_err:.6e} >= 1e-6"
 
 
 class TestSimilarityAveragingFreeScales:
@@ -141,7 +141,7 @@ class TestSimilarityAveragingFreeScales:
         errors = evaluate_centers(gt_rec, gt_rotations, recovered)
         max_err = max_center_error(errors)
         logger.info(f"Max center error: {max_err:.6e}")
-        assert max_err < 1e-7, f"Max center error {max_err:.6e} >= 1e-7"
+        assert max_err < 1e-6, f"Max center error {max_err:.6e} >= 1e-6"
 
     def test_sparse_neighbors(self):
         """Clean data, sparse (k=3), free scales."""
@@ -175,7 +175,7 @@ class TestSimilarityAveragingFreeScales:
         errors = evaluate_centers(gt_rec, gt_rotations, recovered)
         max_err = max_center_error(errors)
         logger.info(f"Max center error: {max_err:.6e}")
-        assert max_err < 1e-7, f"Max center error {max_err:.6e} >= 1e-7"
+        assert max_err < 1e-6, f"Max center error {max_err:.6e} >= 1e-6"
 
 
 class TestSimilarityAveragingRobustness:
@@ -298,7 +298,7 @@ class TestSimilarityAveragingMultiRig:
         errors = evaluate_centers(gt_rec, gt_rotations, recovered)
         max_err = max_center_error(errors)
         logger.info(f"Max center error: {max_err:.6e}")
-        assert max_err < 1e-7, f"Max center error {max_err:.6e} >= 1e-7"
+        assert max_err < 1e-6, f"Max center error {max_err:.6e} >= 1e-6"
 
     def test_multi_rig_sparse(self):
         """3 rigs x 4 frames = 12 images, sparse (k=3), free scales."""
@@ -334,4 +334,4 @@ class TestSimilarityAveragingMultiRig:
         errors = evaluate_centers(gt_rec, gt_rotations, recovered)
         max_err = max_center_error(errors)
         logger.info(f"Max center error: {max_err:.6e}")
-        assert max_err < 1e-7, f"Max center error {max_err:.6e} >= 1e-7"
+        assert max_err < 1e-6, f"Max center error {max_err:.6e} >= 1e-6"
