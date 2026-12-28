@@ -163,7 +163,7 @@ class StarInferencePipeline(BaseInferencePipeline):
     _rerun_from_triggers: ClassVar[frozenset[str] | None] = None
     _profiling_label: ClassVar[str] = "Star inference"
 
-    def _prepare_legacy_cache(self, outputs: dict) -> dict:
+    def _prepare_cached_outputs(self, outputs: dict) -> dict:
         # Legacy files may already have inverse-resized their virtual tracks.
         # The saved 3D points and cameras still project onto the model canvas.
         tracks = [
