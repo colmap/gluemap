@@ -202,6 +202,7 @@ def test_sift_keypoints_match_loaded_pixels(scene, mode):
         "PER_IMAGE",
         reader,
         extraction_options=pycolmap.FeatureExtractionOptions(use_gpu=False),
+        device=pycolmap.Device.cpu,
     )
     ref_db = pycolmap.Database.open(str(tmp_path / "ref.db"))
     ref = ref_db.read_keypoints(

@@ -461,6 +461,7 @@ def _extract(database_path, image_dir, names):
         "PER_IMAGE",
         reader,
         extraction_options=pycolmap.FeatureExtractionOptions(use_gpu=False),
+        device=pycolmap.Device.cpu,
     )
     return pycolmap.Database.open(str(database_path))
 
