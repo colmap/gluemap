@@ -32,6 +32,9 @@ num_workers: 4
 valid_pose_threshold: 0.05
 valid_dg_threshold: 0.8
 
+# Rotation averaging: Ceres solver (as in the paper) or pycolmap's solver
+use_ceres_rotation_averaging: true
+
 # Pipeline control
 force_load: true
 rerun_from: null      # retrieval | twoview | star | null (no forced rerun)
