@@ -687,6 +687,7 @@ def prepare_sift_database(
         extraction_options=pycolmap.FeatureExtractionOptions(
             num_threads=16, gpu_index=gpu_index, use_gpu=use_gpu
         ),
+        device=pycolmap.Device.cuda if use_gpu else pycolmap.Device.cpu,
     )  # use the same camera model for all images
 
     database = pycolmap.Database.open(datbase_dir)
@@ -712,6 +713,7 @@ def prepare_sift_database(
         database_path=datbase_dir,
         matching_options=matching_options,
         pairing_options=pairing_options,
+        device=pycolmap.Device.cuda if use_gpu else pycolmap.Device.cpu,
     )
 
     return True
