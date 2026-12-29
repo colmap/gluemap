@@ -17,7 +17,6 @@ from gluemap.utils.inference_cache import (
     save_inference_cache,
     synchronize_cache_errors,
 )
-from gluemap.utils.load_fn import exif_orientation_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -283,7 +282,8 @@ class BaseInferencePipeline(abc.ABC):
                     prepare_legacy=lambda outputs: self._prepare_legacy_cache(
                         outputs, dataset
                     ),
-                    allow_legacy=not exif_orientation_enabled(args),
+                    # Without turns the model inputs match the legacy ones.
+                    allow_legacy=not any(dataset.quarter_turns_ccw),
                     cache_stage=cache_stage,
                     write_migration=self.rank == 0,
                 )

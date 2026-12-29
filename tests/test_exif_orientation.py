@@ -90,7 +90,9 @@ def test_malformed_orientation_preserves_stored_pixels(tmp_path, caplog):
     assert str(path) in caplog.text
 
 
-def test_star_cache_rejects_legacy_and_other_orientation(tmp_path, monkeypatch):
+def test_star_cache_protects_legacy_and_other_orientation(
+    tmp_path, monkeypatch
+):
     args = argparse.Namespace(curr_path=str(tmp_path), force_load=True)
     pipeline = StarInferencePipeline(
         args, 1, 0, "star_result.pth", device="cpu"
@@ -99,7 +101,7 @@ def test_star_cache_rejects_legacy_and_other_orientation(tmp_path, monkeypatch):
         images_path=[str(tmp_path)] * 2,
         images_list=["a.jpg", "b.jpg"],
         images_shape_ori=[(48, 64)] * 2,
-        quarter_turns_ccw=[0, 0],
+        quarter_turns_ccw=[3, 0],
         image_size=518,
         patch_size=14,
         force_square=True,
@@ -125,10 +127,14 @@ def test_star_cache_rejects_legacy_and_other_orientation(tmp_path, monkeypatch):
     assert cache_path.read_bytes() == original_cache
 
     args.rerun_from = "star"
-    assert pipeline.run(dataset)[0] == {"rotation": 0}
-    args.rerun_from = None
-    dataset.quarter_turns_ccw[0] = 3
     assert pipeline.run(dataset)[0] == {"rotation": 3}
+    args.rerun_from = None
+    dataset.quarter_turns_ccw[0] = 0
+    upright_cache = cache_path.read_bytes()
+    with pytest.raises(RuntimeError, match="--rerun_from=star"):
+        pipeline.run(dataset)
+    assert cache_path.read_bytes() == upright_cache
+    dataset.quarter_turns_ccw[0] = 3
     monkeypatch.setattr(
         pipeline,
         "_make_dataloader",
@@ -165,8 +171,13 @@ def test_retrieval_cache_follows_effective_rotation(tmp_path, monkeypatch):
         lambda images, turns: torch.tensor(turns).unsqueeze(-1),
     )
     args.orientation_mode = "EXIF"
+    with pytest.raises(RuntimeError, match="--rerun_from=retrieval"):
+        pipeline.run()
+    assert load_retrieval_descriptors(descriptors_path).item() == -1
+    args.rerun_from = "retrieval"
     pipeline.run()
-    assert load_retrieval_descriptors(descriptors_path).item()
+    assert load_retrieval_descriptors(descriptors_path).item() == 3
+    args.rerun_from = None
     monkeypatch.setattr(
         pipeline,
         "_compute_descriptors",

@@ -125,7 +125,13 @@ class SaladRetrievalPipeline:
                 read_upright_rot90(image) if apply_orientation else 0
                 for image in images_list
             ]
-            key = cache_key(images_list, quarter_turns_ccw)
+            key = cache_key(
+                [
+                    os.path.relpath(image, self.args.images_path)
+                    for image in images_list
+                ],
+                quarter_turns_ccw,
+            )
 
             def prepare_legacy(descriptors):
                 if (
@@ -145,7 +151,8 @@ class SaladRetrievalPipeline:
                     key,
                     enabled=self.args.force_load,
                     prepare_legacy=prepare_legacy,
-                    allow_legacy=not apply_orientation,
+                    # Without turns the model inputs match the legacy ones.
+                    allow_legacy=not any(quarter_turns_ccw),
                     cache_stage="retrieval",
                 )
                 is None
