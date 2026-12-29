@@ -706,6 +706,9 @@ def prepare_sift_database(
     matching_options = pycolmap.FeatureMatchingOptions()
     matching_options.gpu_index = gpu_index
     matching_options.use_gpu = use_gpu
+    # The default (one thread per core) made geometric verification about 25x
+    # slower on a 72-core CPU, with most of the time spent in the kernel.
+    matching_options.num_threads = min(16, os.cpu_count() or 16)
     pairing_options = pycolmap.ImportedPairingOptions()
     pairing_options.match_list_path = pairs_path
     pycolmap.match_image_pairs(
