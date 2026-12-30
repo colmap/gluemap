@@ -12,7 +12,7 @@ cd gluemap
 git submodule update --init --recursive
 ```
 
-The submodules under `thirdparty/` (pi3, vggt, mapanything,
+The submodules under `thirdparty/` (pi3, vggt, mapanything, loopmap,
 doppelgangers-plusplus, salad) are required at runtime — they are added
 to `sys.path` by `thirdparty/path_to_thirdparty.py`. Skipping this step
 will cause `ImportError` on first run.
@@ -143,12 +143,17 @@ hf download doppelgangers25/doppelgangers_plusplus \
     checkpoint-dg+visym.pth --local-dir checkpoints
 ```
 
-If you switch `chosen_model` to `vggt` or `map_anything`, fetch the
-matching backbone instead of `pi3.safetensors`:
+If you switch `chosen_model` to `vggt`, `map_anything` or `loopmap`, fetch
+the matching backbone instead of `pi3.safetensors`:
 
 - VGGT: `https://huggingface.co/facebook/VGGT-1B/resolve/main/model.pt`
 - MapAnything: set `path_feedforward: facebook/map-anything` (it's a HF
   repo ID, not a file path — `MapAnything.from_pretrained` resolves it).
+- LoopMap: accept the license at `https://huggingface.co/facebook/loopmap` and
+  run `hf auth login`, then set `path_feedforward: facebook/loopmap`. To use a
+  local file instead, run
+  `hf download facebook/loopmap model.safetensors --local-dir checkpoints/loopmap`
+  and set `path_feedforward: checkpoints/loopmap/model.safetensors`.
 
 ## 5. Verify
 
@@ -171,7 +176,7 @@ pytest tests/
 - **`No matching distribution found for lightglue`** — `lightglue` is
   installed from `git+https://github.com/cvg/LightGlue.git` (declared
   in `pyproject.toml`). Make sure pip can reach GitHub.
-- **`ImportError: pi3 / vggt / mapanything is not initialized`** — you
+- **`ImportError: pi3 / vggt / mapanything / loopmap is not initialized`** — you
   forgot `git submodule update --init --recursive`.
 - **`ImportError: /lib64/libstdc++.so.6: version 'CXXABI_1.3.15' not
   found (required by .../libceres.so.4)`** — you have PyTorch installed

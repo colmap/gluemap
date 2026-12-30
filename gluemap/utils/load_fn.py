@@ -23,6 +23,11 @@ def exif_orientation_enabled(args) -> bool:
     return mode == "EXIF"
 
 
+def backbone_image_size(chosen_model: str) -> tuple[int, int]:
+    """Return ``(image_size, patch_size)`` of a multi-view backbone's input."""
+    return (512, 16) if chosen_model == "loopmap" else (518, 14)
+
+
 def load_and_preprocess_images_inner(
     images_unresized: list[torch.Tensor],
     image_size: int = 518,

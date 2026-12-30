@@ -13,3 +13,6 @@
 [submodule "thirdparty/mapanything"]
 	path = thirdparty/mapanything
 	url = https://github.com/facebookresearch/map-anything.git
+[submodule "thirdparty/loopmap"]
+	path = thirdparty/loopmap
+	url = https://github.com/facebookresearch/loopmap.git
