@@ -46,7 +46,7 @@ class GlobalGluer:
             hasattr(args, "is_sequential") and args.is_sequential
         )
         self.use_ceres_rotation_averaging = getattr(
-            args, "use_ceres_rotation_averaging", False
+            args, "use_ceres_rotation_averaging", True
         )
 
     def main(
