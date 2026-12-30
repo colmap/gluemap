@@ -27,6 +27,7 @@ num_neighbors_sequential: 30
 batch_size: 30
 retrieval_batch_size: 30
 num_workers: 4
+max_matching_threads: 16   # CPU threads for SIFT matching (-1: all cores)
 
 # Thresholds
 valid_pose_threshold: 0.05
