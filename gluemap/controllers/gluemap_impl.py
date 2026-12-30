@@ -306,6 +306,7 @@ class GluemapPipeline:
                 camera_model=dataset_pair.camera_model,
                 skip_matching=False,
                 remove_existing=True,
+                max_matching_threads=getattr(args, "max_matching_threads", 16),
             )
         timing["sift_database"] = time.perf_counter() - t0
 

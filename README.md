@@ -125,8 +125,10 @@ The most-touched knobs:
 | `camera_model` | COLMAP camera model (default `SIMPLE_PINHOLE`). |
 | `intrinsics_mode` | Intrinsics-bucketing strategy: `SHARED` (one camera per unique image shape, default), `PER_FOLDER` (one camera per `(dirname, shape)` pair), or `PER_CAMERA` (one camera per image). |
 | `num_neighbors` | Neighbors per image in the retrieval graph (default `100`). |
+| `max_matching_threads` | Maximum number of CPU threads for SIFT matching (default `16`, `-1` uses all cores). |
 | `is_sequential` / `sample_frequency` | Use temporal pairing for ordered video; subsample every Nth frame. |
 | `is_multi_sequence` / `subfolder_regex` | Process several sibling sequences into a single reconstruction. |
+| `use_ceres_rotation_averaging` | Average rotations with the Ceres solver used in the paper (default `true`). `false` uses pycolmap's solver. |
 | `rerun_from` | Resume from `retrieval`, `twoview`, or `star` to skip earlier stages. |
 | `coarse_only` | Stop after global mapping; skip the refinement stage. |
 | `skip_doppelgangers` | Skip the Doppelgangers++ two-view disambiguator and treat all retrieval pairs as valid. Useful when the scene has no repetitive structure or for a quick first result. Default `false`. |
