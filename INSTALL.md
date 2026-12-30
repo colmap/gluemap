@@ -110,17 +110,17 @@ pip install -e ".[dev]"   # ruff + pytest
 
 ## 4. Download model checkpoints
 
-The demo configs (`configs/base.yaml`) expect five checkpoints under
-`checkpoints/`. They are not bundled — download them from each model's
-upstream release:
+The demo configs (`configs/base.yaml`) use up to five checkpoints under
+`checkpoints/`; the default needs the first three. They are not bundled —
+download them from each model's upstream release:
 
 | Config key | File | Source |
 |---|---|---|
 | `path_feedforward` | `pi3.safetensors` | HF `yyfz233/Pi3` |
 | `path_retrieval` | `dino_salad.ckpt` | github.com/serizba/salad release `v1.0.0` |
-| `path_flexglue` | `flexglue.pth` | github.com/cvg/FlexGlue release `v0.1` (default star tracker, `tracker: flexglue`) |
+| `path_flexglue` | `flexglue.pth` | github.com/cvg/FlexGlue release `v0.1` (default, `tracker: flexglue`) |
 | `path_tracker` | `vggsfm_v2_0_0_track_predictor.bin` | HF `facebook/VGGSfM` (`vggsfm_v2_tracker.pt`, renamed; only for `tracker: vggsfm`) |
-| `path_dg` | `checkpoint-dg+visym.pth` | HF `doppelgangers25/doppelgangers_plusplus` |
+| `path_dg` | `checkpoint-dg+visym.pth` | HF `doppelgangers25/doppelgangers_plusplus` (only for `tracker: vggsfm`) |
 
 Quickest setup from the repo root:
 
@@ -131,7 +131,7 @@ mkdir -p checkpoints
 wget -O checkpoints/dino_salad.ckpt \
     https://github.com/serizba/salad/releases/download/v1.0.0/dino_salad.ckpt
 
-# FlexGlue (star tracker; its DINOv3 backbone is under the DINOv3 license)
+# FlexGlue (pair matching; its DINOv3 backbone is under the DINOv3 license)
 wget -O checkpoints/flexglue.pth \
     https://github.com/cvg/FlexGlue/releases/download/v0.1/flexglue.pth
 

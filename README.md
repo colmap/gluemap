@@ -13,11 +13,12 @@ It pairs their resilience on hard local geometry (low overlap, repetitive struct
 The pipeline comprises:
 
 1. **Retrieval** — SALAD global descriptors build the image neighbor graph.
-2. **Two-view inference (optional)** — Doppelgangers++ (MAST3R-based) estimates covisibility of pairs. Can be skipped via `skip_doppelgangers` when the scene has no repetitive structure or when a quick result is preferred (see [Configuration](#configuration)).
+2. **Two-view matching** — FlexGlue matches the keypoints of all candidate pairs and predicts whether they show the same place. This covisibility score selects the pairs, and the matches become the point tracks.
+   With `tracker: vggsfm`, Doppelgangers++ (MAST3R-based) estimates the covisibility instead (optional, see `skip_doppelgangers` in [Configuration](#configuration)), and VGGSfM tracks points inside step 3.
 3. **Multi-view inference** — a configurable backbone (Pi3 / Pi3X / VGGT / MapAnything) estimates poses and geometry in local star configurations.
 4. **Global mapping** — rotation averaging, intrinsics averaging,
    similarity averaging, and global bundle adjustment fuse the local solutions.
-5. **Refinement** — SIFT track snapping with iterative augmented bundle adjustment.
+5. **Refinement** — iterative augmented bundle adjustment with SIFT, matched and virtual tracks. VGGSfM tracks are first snapped to SIFT keypoints.
 
 The orchestrator is [gluemap/controllers/gluemap_impl.py](gluemap/controllers/gluemap_impl.py).
 
@@ -51,8 +52,9 @@ CMAKE_PREFIX_PATH=$CONDA_PREFIX pip install -e .
 For the reproducible conda/micromamba recipe (pinned versions, CUDA
 notes, libstdc++ ABI troubleshooting), see [INSTALL.md](INSTALL.md).
 
-The default config expects four model checkpoints under `checkpoints/`
-(Pi3, SALAD, VGGSfM tracker, Doppelgangers++). Download commands are in
+The default config expects three model checkpoints under `checkpoints/`
+(Pi3, SALAD, and FlexGlue; or VGGSfM tracker and Doppelgangers++ instead
+of FlexGlue with `tracker: vggsfm`). Download commands are in
 [INSTALL.md §4](INSTALL.md#4-download-model-checkpoints).
 
 Verify the install:
@@ -121,7 +123,9 @@ The most-touched knobs:
 | `images_path` / `write_path` | Input directory / output directory. |
 | `chosen_model` | Multi-view backbone: `pi3` (default), `pi3x`, `vggt`, `map_anything`. |
 | `path_feedforward` | Checkpoint for the chosen multi-view model. |
-| `tracker` | Star-inference point tracker: `flexglue` (default) or `vggsfm`. |
+| `tracker` | `flexglue` (default): FlexGlue selects the pairs and provides the tracks. `vggsfm`: Doppelgangers++ selects the pairs, VGGSfM tracks points in each star. |
+| `flexglue_min_covisibility` | Minimum FlexGlue covisibility score of a pair (default `0.8`). Pairs that connect a disconnected graph may score lower, down to `flexglue_covisibility_lower_bound` (default `0.3`). After changing it, set `rerun_from: star`; the matches are reused. |
+| `flexglue_max_num_keypoints` | Maximum number of ALIKED keypoints per image for FlexGlue (default `2048`). After changing it, set `rerun_from: twoview` to match again. |
 | `path_retrieval` / `path_flexglue` / `path_tracker` / `path_dg` | SALAD / FlexGlue / VGGSfM / Doppelgangers++ checkpoints. |
 | `camera_model` | COLMAP camera model (default `SIMPLE_PINHOLE`). |
 | `intrinsics_mode` | Intrinsics-bucketing strategy: `SHARED` (one camera per unique image shape, default), `PER_FOLDER` (one camera per `(dirname, shape)` pair), or `PER_CAMERA` (one camera per image). |

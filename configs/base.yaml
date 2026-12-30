@@ -5,7 +5,7 @@
 
 # Model selection
 chosen_model: pi3   # pi3, pi3x, vggt, map_anything
-tracker: flexglue   # flexglue, vggsfm (star-inference point tracks)
+tracker: flexglue   # flexglue (also selects the pairs), vggsfm (with Doppelgangers++)
 
 # Model paths
 path_feedforward: checkpoints/pi3.safetensors
@@ -18,7 +18,7 @@ path_dg:          checkpoints/checkpoint-dg+visym.pth
 temp_path: ./tmp
 
 # Processing
-num_track_per_img: 1024
+num_track_per_img: 1024            # tracker: vggsfm
 max_num_tracks: null
 camera_model: SIMPLE_PINHOLE
 intrinsics_mode: SHARED
@@ -32,7 +32,10 @@ num_workers: 4
 
 # Thresholds
 valid_pose_threshold: 0.05
-valid_dg_threshold: 0.8
+valid_dg_threshold: 0.8            # tracker: vggsfm
+flexglue_min_covisibility: 0.8     # tracker: flexglue
+flexglue_covisibility_lower_bound: 0.3  # only to connect components
+flexglue_max_num_keypoints: 2048   # ALIKED keypoints per image
 
 # Pipeline control
 force_load: true

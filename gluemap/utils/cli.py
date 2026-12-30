@@ -41,6 +41,18 @@ def load_config(config_path: str) -> dict[str, Any]:
     return config
 
 
+def uses_flexglue_matching(args: argparse.Namespace) -> bool:
+    """Whether FlexGlue matches and selects the image pairs.
+
+    If so, it runs on all candidate pairs before the stars are built, and its
+    matches are the tracks. Otherwise Doppelgangers++ selects the pairs, and
+    the tracks come from the star tracker (or are dummy tracks).
+    """
+    return getattr(args, "tracker", "flexglue") == "flexglue" and not getattr(
+        args, "use_dummy_tracks", False
+    )
+
+
 def get_args_parser() -> argparse.ArgumentParser:
     """Build the argparse parser for the GLUEMAP demo pipeline."""
     parser = argparse.ArgumentParser("Distributed Demo Pipeline", add_help=True)
@@ -83,7 +95,12 @@ def get_args_parser() -> argparse.ArgumentParser:
         "--tracker",
         default="flexglue",
         choices=["flexglue", "vggsfm"],
-        help="point tracker for star inference",
+        help=(
+            "source of the point tracks. flexglue: match all candidate pairs "
+            "first, select pairs by FlexGlue's covisibility score (no "
+            "Doppelgangers) and use the matches as tracks. vggsfm: select "
+            "pairs with Doppelgangers and track inside star inference"
+        ),
     )
     parser.add_argument(
         "--flexglue_filter_threshold",
@@ -96,24 +113,42 @@ def get_args_parser() -> argparse.ArgumentParser:
         default=3.0,
         type=float,
         help=(
-            "FlexGlue: maximum forward-backward cycle error, in pixels of "
-            "the 512x512 descriptor input"
+            "FlexGlue: maximum distance between a keypoint and the predicted "
+            "location of its match, in pixels of the 512x512 descriptor input"
         ),
     )
     parser.add_argument(
         "--flexglue_min_covisibility",
-        default=0.0,
+        default=0.8,
         type=float,
         help=(
-            "FlexGlue: drop all tracks into a frame whose covisibility score "
-            "with the query frame is below this (0 disables)"
+            "FlexGlue: minimum predicted probability that two images show the "
+            "same place for the pair to be used. Lowered step by step, down "
+            "to flexglue_covisibility_lower_bound, only for pairs that "
+            "connect a disconnected pair graph"
         ),
     )
     parser.add_argument(
-        "--flexglue_frames_per_batch",
-        default=8,
+        "--flexglue_covisibility_lower_bound",
+        default=0.3,
+        type=float,
+        help=(
+            "FlexGlue: pairs with a lower covisibility are never used, even "
+            "if the pair graph stays disconnected; then only its largest "
+            "component is reconstructed"
+        ),
+    )
+    parser.add_argument(
+        "--flexglue_max_num_keypoints",
+        default=2048,
         type=int,
-        help="FlexGlue: star frames matched per forward pass",
+        help="FlexGlue: maximum number of ALIKED keypoints per image",
+    )
+    parser.add_argument(
+        "--flexglue_pairs_per_batch",
+        default=16,
+        type=int,
+        help="FlexGlue: image pairs matched per forward pass",
     )
     parser.add_argument(
         "--path_dg", default="", type=str, help="path to the doppelganger model"
@@ -169,7 +204,7 @@ def get_args_parser() -> argparse.ArgumentParser:
         "--num_track_per_img",
         default=1024,
         type=int,
-        help="number of tracks per image to track",
+        help="VGGSfM: number of points tracked per star center image",
     )
 
     parser.add_argument(

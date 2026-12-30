@@ -11,6 +11,8 @@ from gluemap.datasets.base import DemoBaseDataset
 from gluemap.estimators.feature_extraction import (
     get_query_points_from_extractors,
 )
+from gluemap.estimators.pair_matches import PairMatches
+from gluemap.utils.cli import uses_flexglue_matching
 from gluemap.utils.load_fn import calculate_image_shapes
 
 logger = logging.getLogger(__name__)
@@ -44,15 +46,25 @@ class BaseStarDataset(DemoBaseDataset):
             else 1024
         )
 
+        # With FlexGlue, the tracks come from ``pair_matches``: the stars need
+        # neither query keypoints nor the 1024 images.
+        self.load_query_points = not uses_flexglue_matching(args)
+        self.pair_matches: PairMatches | None = None
+
         # Build the keypoint extractor once and reuse it across
         # __getitem__ calls. Moved to the query image's device on first use.
         # detection_threshold=0.005 matches the det_thres default used in the
         # original implementation.
-        self.query_extractors = [
-            ALIKED(
-                max_num_keypoints=self.num_tracks, detection_threshold=0.005
-            ).eval()
-        ]
+        self.query_extractors = (
+            [
+                ALIKED(
+                    max_num_keypoints=self.num_tracks,
+                    detection_threshold=0.005,
+                ).eval()
+            ]
+            if self.load_query_points
+            else []
+        )
         self._extractors_device = None
 
         self.query_points: np.ndarray | None = None  # needs to be initialized
@@ -70,6 +82,9 @@ class BaseStarDataset(DemoBaseDataset):
         self.N: int | None = None
         self.images_list: list[str] | None = None
         self.images_path: list[str] | None = None
+        # Index of each image in the two-view dataset. Differs from
+        # ``range(N)`` when only the largest component is kept.
+        self.image_ids: list[int] | None = None
 
         self.global_rotations: list[np.ndarray] | None = None
         self.global_centers: list[np.ndarray] | None = None
@@ -302,34 +317,40 @@ class BaseStarDataset(DemoBaseDataset):
 
         Returns:
             Dict with keys ``images``, ``images_change``,
-            ``images_shape_ori``, ``images_1024``, ``images_change_1024``,
-            ``image_paths``, ``star_indexes``, ``indexes``, and
-            ``query_points``. When global poses are available,
-            additionally includes ``global_rotations``,
-            ``global_centers``, and ``global_intrinsics``.
+            ``images_shape_ori``, ``image_paths``, ``star_indexes`` and
+            ``indexes``. With ``load_query_points``, additionally
+            ``images_1024``, ``images_change_1024`` and ``query_points``.
+            When global poses are available, additionally
+            ``global_rotations``, ``global_centers``, and
+            ``global_intrinsics``.
         """
         indexes = self.stars[idx]
-        (
-            images,
-            images_ori,
-            images_change,
-            images_1024,
-            images_change_1024,
-            image_paths,
-        ) = self.load_images(indexes, load_1024=True)
+        if self.load_query_points:
+            (
+                images,
+                images_ori,
+                images_change,
+                images_1024,
+                images_change_1024,
+                image_paths,
+            ) = self.load_images(indexes, load_1024=True)
 
-        query_image = images_1024[:1]
-        if self._extractors_device != query_image.device:
-            self.query_extractors = [
-                e.to(query_image.device) for e in self.query_extractors
-            ]
-            self._extractors_device = query_image.device
-        query_points = get_query_points_from_extractors(
-            query_image,
-            self.query_extractors,
-            max_query_num=self.num_tracks,
-            strict_num=False,
-        )[0]
+            query_image = images_1024[:1]
+            if self._extractors_device != query_image.device:
+                self.query_extractors = [
+                    e.to(query_image.device) for e in self.query_extractors
+                ]
+                self._extractors_device = query_image.device
+            query_points = get_query_points_from_extractors(
+                query_image,
+                self.query_extractors,
+                max_query_num=self.num_tracks,
+                strict_num=False,
+            )[0]
+        else:
+            images, images_ori, images_change, image_paths = self.load_images(
+                indexes, load_1024=False
+            )
 
         global_rotations = None
         global_centers = None
@@ -350,13 +371,14 @@ class BaseStarDataset(DemoBaseDataset):
             "images_shape_ori": np.array(
                 [images_ori[i].shape[-2:] for i in range(len(images_ori))]
             ),
-            "images_1024": images_1024,
-            "images_change_1024": np.array(images_change_1024),
             "image_paths": image_paths,
             "star_indexes": idx,
             "indexes": indexes.astype(np.int64),
-            "query_points": query_points,
         }
+        if self.load_query_points:
+            batch["images_1024"] = images_1024
+            batch["images_change_1024"] = np.array(images_change_1024)
+            batch["query_points"] = query_points
 
         if global_rotations is not None:
             batch["global_rotations"] = np.array(global_rotations)

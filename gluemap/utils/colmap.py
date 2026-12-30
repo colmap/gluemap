@@ -629,11 +629,12 @@ def prepare_sift_database(
     camera_model: str = "SIMPLE_RADIAL",
     skip_matching: bool = False,
     remove_existing: bool = True,
+    database_name: str = "database_sift.db",
 ) -> bool:
     """Extract SIFT features and match the given pairs into a COLMAP database.
 
     Runs ``pycolmap.extract_features`` on ``images_list`` (under
-    ``images_path``) into ``dir_write/database_sift.db``, then remaps
+    ``images_path``) into ``dir_write/database_name``, then remaps
     camera IDs to follow ``intrinsics_mapping`` and (unless
     ``skip_matching``) runs SIFT matching on ``pairs``.
 
@@ -650,6 +651,7 @@ def prepare_sift_database(
         skip_matching: If set, return immediately after feature extraction.
         remove_existing: If set, delete any existing database at the target
             path before writing.
+        database_name: File name of the database in ``dir_write``.
 
     Returns:
         ``True`` on success.
@@ -667,7 +669,7 @@ def prepare_sift_database(
     else:
         raise ValueError(f"Unsupported device: {device!r}")
 
-    datbase_dir = dir_write + "/database_sift.db"
+    datbase_dir = dir_write + "/" + database_name
     if os.path.exists(datbase_dir) and remove_existing:
         os.remove(datbase_dir)
 

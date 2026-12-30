@@ -3,15 +3,18 @@ import logging
 import os
 import time
 
+import numpy as np
 import torch
 
 from gluemap.controllers.global_merger import GlobalGluer
 from gluemap.controllers.global_refinement import (
     run_refinement_pipeline,
 )
-from gluemap.controllers.star_collection import run_star_collection
+from gluemap.controllers.pair_selection import (
+    run_pair_selection,
+    star_result_name,
+)
 from gluemap.controllers.star_inference import run_star_inference
-from gluemap.controllers.twoview_inference import run_twoview_inference
 from gluemap.datasets.star import BaseStarDataset
 from gluemap.datasets.twoview import BaseTwoViewDataset
 from gluemap.estimators.rotation_averaging import (
@@ -24,6 +27,7 @@ from gluemap.math.scaling import (
     rescale_intrinsics,
     rescale_tracks,
 )
+from gluemap.utils.cli import uses_flexglue_matching
 from gluemap.utils.colmap import (
     prepare_sift_database,
     write_to_colmap_format,
@@ -35,6 +39,9 @@ logger = logging.getLogger(__name__)
 class GluemapPipeline:
     """
     Main GLUEMAP pipeline: twoview -> star -> global mapping -> refinement.
+
+    The two-view stage is FlexGlue matching or Doppelgangers++, depending on
+    ``args.tracker`` (see ``run_pair_selection``).
 
     Stable configuration is stored as instance attributes. Per-dataset inputs
     are passed to ``run()`` or ``run_postprocessing()``.
@@ -81,33 +88,17 @@ class GluemapPipeline:
         timing = {}
         t_pipeline_start = time.perf_counter()
 
-        # Step 1: Two-view inference (or skip Doppelgangers and treat all
-        # pairs as valid)
-        if getattr(args, "skip_doppelgangers", False):
-            logger.info(
-                "Skipping Doppelgangers: setting all pair scores to 1.0"
-            )
-            global_outputs = {
-                "scores": torch.ones(len(dataset_pair)),
-                "pairs": dataset_pair.pairs,
-            }
-            twoview_timing = {"batch_times": [], "num_batches": 0, "total": 0.0}
-        else:
-            global_outputs, twoview_timing = run_twoview_inference(
-                args,
-                dataset_pair,
-                world_size,
-                rank,
-                file_name="twoview_result.pth",
-                device=device,
-                preloaded_models=models,
-            )
-        timing["twoview_inference"] = twoview_timing
-
-        # Step 2: Generate dataset from outputs
-        t0 = time.perf_counter()
-        dataset = run_star_collection(dataset_pair, global_outputs, args)
-        timing["dataset_generation"] = time.perf_counter() - t0
+        # Steps 1-2: Score the pairs and build the star dataset
+        dataset, pair_timing = run_pair_selection(
+            args,
+            dataset_pair,
+            world_size,
+            rank,
+            device=device,
+            preloaded_models=models,
+        )
+        timing.update(pair_timing)
+        twoview_timing = timing["twoview_inference"]
 
         # Step 3: Star inference
         predictions_dict, star_timing = run_star_inference(
@@ -115,7 +106,7 @@ class GluemapPipeline:
             dataset,
             world_size,
             rank,
-            file_name="star_result.pth",
+            file_name=star_result_name(args, "star_result.pth"),
             device=device,
             preloaded_models=models,
         )
@@ -204,7 +195,28 @@ class GluemapPipeline:
         t_postproc_start = time.perf_counter()
         torch.cuda.empty_cache()
 
-        matching_pairs = pairs if pairs is not None else dataset.pairs
+        # All predictions are indexed by the images of the star dataset, which
+        # are only the largest component of ``dataset_pair`` if the pair graph
+        # is disconnected. So take all image metadata from the star dataset.
+        if pairs is None:
+            matching_pairs = dataset.pairs
+        else:
+            old_to_new = {old: i for i, old in enumerate(dataset.image_ids)}
+            matching_pairs = np.array(
+                [
+                    (old_to_new[i], old_to_new[j])
+                    for i, j in np.asarray(pairs).tolist()
+                    if i in old_to_new and j in old_to_new
+                ],
+                dtype=np.int64,
+            ).reshape(-1, 2)
+
+        use_flexglue = uses_flexglue_matching(args)
+        track_mode = getattr(args, "track_mode", "SPV")
+        # FlexGlue selects other pairs than DG++, so don't share the cache.
+        sift_database_name = (
+            "database_sift_flexglue.db" if use_flexglue else "database_sift.db"
+        )
 
         t0 = time.perf_counter()
         poses_rel, poses_rel_scores = collect_relative_rotations_ministar(
@@ -217,15 +229,16 @@ class GluemapPipeline:
         GluemapPipeline.restore_image_shape(
             predictions_dict, dataset.images_change, dataset.images_shape_ori
         )
+        if use_flexglue:
+            # The matches are already in original pixels.
+            dataset.pair_matches.attach_tracks(predictions_dict)
 
         predictions_dict["image_index_to_star_index"] = (
             dataset.image_index_to_star_index
         )
 
         global_gluer = GlobalGluer(args)
-        global_gluer.sequential_edges = set(
-            getattr(dataset_pair, "sequential_edges", [])
-        )
+        global_gluer.sequential_edges = set(dataset.sequential_edges or [])
         (
             global_rotations,
             global_centers,
@@ -234,8 +247,8 @@ class GluemapPipeline:
             predictions_dict,
         ) = global_gluer.main(
             predictions_dict,
-            dataset_pair.intrinsics_mapping,
-            dataset_pair.camera_model,
+            dataset.intrinsics_mapping,
+            dataset.camera_model,
             len(dataset),
         )
         timing["global_mapping"] = time.perf_counter() - t0
@@ -246,8 +259,8 @@ class GluemapPipeline:
 
             gt_intrinsics = extract_gt_intrinsics(
                 args.gt_intrinsics_path,
-                dataset_pair.images_list,
-                dataset_pair.intrinsics_mapping,
+                dataset.images_list,
+                dataset.intrinsics_mapping,
             )
             for cam_id in range(len(global_intrinsics)):
                 if (
@@ -263,7 +276,7 @@ class GluemapPipeline:
         virtual_track_preparation.main(
             predictions_dict,
             global_intrinsics,
-            dataset_pair.intrinsics_mapping,
+            dataset.intrinsics_mapping,
             global_rotations,
             global_centers,
         )
@@ -277,13 +290,13 @@ class GluemapPipeline:
         )
         write_to_colmap_format(
             args.curr_path + "/" + coarse_dir,
-            dataset_pair.images_shape_ori,
+            dataset.images_shape_ori,
             global_rotations,
             global_centers,
             global_intrinsics,
-            dataset_pair.intrinsics_mapping,
-            images_list=dataset_pair.images_list,
-            camera_type=dataset_pair.camera_model,
+            dataset.intrinsics_mapping,
+            images_list=dataset.images_list,
+            camera_type=dataset.camera_model,
         )
         timing["write_coarse"] = time.perf_counter() - t0
 
@@ -293,30 +306,35 @@ class GluemapPipeline:
             timing["total"] = time.perf_counter() - t_postproc_start
             return coarse_dir, timing
 
+        # Snapping needs the SIFT keypoints too, but FlexGlue tracks are not
+        # snapped: they already share keypoints across stars.
         t0 = time.perf_counter()
-        if not (
-            hasattr(args, "force_load") and args.force_load
-        ) or not os.path.exists(args.curr_path + "/database_sift.db"):
+        if (not use_flexglue or "S" in track_mode) and (
+            not (hasattr(args, "force_load") and args.force_load)
+            or not os.path.exists(args.curr_path + "/" + sift_database_name)
+        ):
             prepare_sift_database(
                 args.curr_path,
                 args.images_path,
-                dataset_pair.images_list,
-                dataset_pair.intrinsics_mapping,
+                dataset.images_list,
+                dataset.intrinsics_mapping,
                 matching_pairs,
-                camera_model=dataset_pair.camera_model,
+                camera_model=dataset.camera_model,
                 skip_matching=False,
                 remove_existing=True,
+                database_name=sift_database_name,
             )
         timing["sift_database"] = time.perf_counter() - t0
 
         t0 = time.perf_counter()
-        track_snapping = TrackSnapping(snapping_thres=1.0)
-        track_snapping.main(
-            args.curr_path + "/database_sift.db",
-            predictions_dict,
-            dataset_pair.images_shape_ori,
-            dataset_pair.images_list,
-        )
+        if not use_flexglue:
+            track_snapping = TrackSnapping(snapping_thres=1.0)
+            track_snapping.main(
+                args.curr_path + "/" + sift_database_name,
+                predictions_dict,
+                dataset.images_shape_ori,
+                dataset.images_list,
+            )
         timing["track_snapping"] = time.perf_counter() - t0
 
         # Step 5: Refinement
@@ -327,13 +345,14 @@ class GluemapPipeline:
             global_rotations=global_rotations,
             global_centers=global_centers,
             global_intrinsics=global_intrinsics,
-            dataset_pair=dataset_pair,
+            dataset_pair=dataset,
             num_images=len(dataset),
             use_triangulation_first=True,
             num_refinement_iterations=getattr(
                 args, "num_refinement_iterations", 2
             ),
-            track_mode=getattr(args, "track_mode", "SPV"),
+            track_mode=track_mode,
+            sift_database_name=sift_database_name,
         )
         timing["refinement"] = time.perf_counter() - t0
         timing["refinement_detail"] = refinement_timing
@@ -361,11 +380,16 @@ class GluemapPipeline:
         images_change: torch.Tensor,
         images_shape_ori: list[tuple[int, int]],
     ) -> dict:
-        """Rescale tracks/intrinsics back to original image shapes in place."""
+        """Rescale tracks/intrinsics back to original image shapes in place.
+
+        Without star tracks (FlexGlue), only the intrinsics are rescaled. The
+        virtual tracks are recomputed from them in ``VirtualTrackPreparation``.
+        """
         index = range(len(predictions_dict["indexes"]))
         for idx in index:
-            rescale_tracks(predictions_dict, images_change, [idx])
-            keep_inframes(predictions_dict, images_shape_ori, [idx])
+            if "tracks" in predictions_dict:
+                rescale_tracks(predictions_dict, images_change, [idx])
+                keep_inframes(predictions_dict, images_shape_ori, [idx])
 
             if "intrinsics" in predictions_dict:
                 members = predictions_dict["indexes"][idx]
