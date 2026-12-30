@@ -1,0 +1,69 @@
+# Every option of the GLUEMAP pipeline, with its default value.
+# Use it as a reference, or copy it and keep only the lines you change.
+# Inherits base.yaml, so the values below override the ones there.
+#
+#   gluemap-demo --config configs/full.yaml --images_path /path/to/images
+#
+# Options marked (config only) have no command line flag.
+# Benchmark and ablation settings are in benchmark_base.yaml.
+
+_base_: base.yaml
+
+# Input and output
+images_path: null          # image folder (required, here or as --images_path)
+images_list: null          # only use images with these file names, e.g. [a.jpg, b.jpg]; null = all (config only)
+write_path: results/
+temp_path: ./tmp           # for collecting results from multiple GPUs
+output_suffix: ""          # appended to the output folder names (config only)
+
+# Models
+chosen_model: pi3          # pi3 | pi3x | vggt | map_anything
+path_feedforward: checkpoints/pi3.safetensors   # checkpoint of chosen_model
+path_retrieval: checkpoints/dino_salad.ckpt
+path_tracker: checkpoints/vggsfm_v2_0_0_track_predictor.bin
+path_dg: checkpoints/checkpoint-dg+visym.pth
+
+# Image sequences
+is_sequential: false       # images are ordered in time
+sample_frequency: 1        # use every Nth image of a sequence
+is_multi_sequence: false   # each subfolder of images_path is one sequence
+subfolder_regex: null      # subfolders to use, e.g. "^ios"; null = all
+
+# Cameras
+camera_model: SIMPLE_PINHOLE   # COLMAP camera model
+intrinsics_mode: SHARED    # SHARED (one camera per image shape) | PER_FOLDER | PER_CAMERA
+gt_intrinsics_path: null   # COLMAP reconstruction to take the intrinsics from
+use_gt_intrinsics: false   # benchmark only: take them from the ground truth
+
+# Image pairs
+num_neighbors: 100             # retrieved neighbors per image
+num_neighbors_sequential: 30   # neighbors in time per image, for sequences
+skip_doppelgangers: false      # accept all pairs without Doppelgangers++
+valid_dg_threshold: 0.8        # minimum Doppelgangers++ score of a pair
+
+# Tracks
+num_track_per_img: 1024    # tracks per star
+use_dummy_tracks: false    # skip the VGGSfM tracker and use placeholder tracks
+max_matching_threads: 16   # CPU threads for SIFT matching (-1: all cores)
+
+# Global mapping
+valid_pose_threshold: 0.05           # minimum pose score of an image pair
+use_ceres_rotation_averaging: true   # false: use pycolmap's solver
+
+# Refinement
+coarse_only: false             # stop after global mapping
+num_refinement_iterations: 2   # (config only)
+track_mode: SPV                # S = SIFT, P = tracker, V = virtual tracks; SPV | SP | SV | PV | S | P (config only)
+max_num_tracks: null           # maximum number of tracks in bundle adjustment; null = no limit
+
+# Caching
+force_load: true           # reuse cached results in write_path
+rerun_from: null           # recompute from retrieval | twoview | star; null = reuse everything
+
+# Hardware
+batch_size: 30             # image pairs per batch
+retrieval_batch_size: 30   # images per batch
+num_workers: 4             # data loading workers
+cpu: false                 # run on the CPU even if there is a GPU
+nodist: false              # ignore the multi-GPU setup from torchrun (config only)
+dist_url: "env://"         # how the multi-GPU processes find each other
