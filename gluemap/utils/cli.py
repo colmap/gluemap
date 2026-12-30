@@ -48,7 +48,7 @@ def uses_flexglue_matching(args: argparse.Namespace) -> bool:
     matches are the tracks. Otherwise Doppelgangers++ selects the pairs, and
     the tracks come from the star tracker (or are dummy tracks).
     """
-    return getattr(args, "tracker", "flexglue") == "flexglue" and not getattr(
+    return getattr(args, "tracker", "vggsfm") == "flexglue" and not getattr(
         args, "use_dummy_tracks", False
     )
 
@@ -93,13 +93,14 @@ def get_args_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--tracker",
-        default="flexglue",
-        choices=["flexglue", "vggsfm"],
+        default="vggsfm",
+        choices=["vggsfm", "flexglue"],
         help=(
-            "source of the point tracks. flexglue: match all candidate pairs "
-            "first, select pairs by FlexGlue's covisibility score (no "
-            "Doppelgangers) and use the matches as tracks. vggsfm: select "
-            "pairs with Doppelgangers and track inside star inference"
+            "source of the point tracks. vggsfm: select pairs with "
+            "Doppelgangers and track inside star inference. flexglue: match "
+            "all candidate pairs first, select pairs by FlexGlue's "
+            "covisibility score (no Doppelgangers) and use the matches as "
+            "tracks"
         ),
     )
     parser.add_argument(
