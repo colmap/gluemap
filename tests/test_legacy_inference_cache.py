@@ -12,6 +12,7 @@ from gluemap.controllers.image_retrieval import SaladRetrievalPipeline
 from gluemap.controllers.twoview_inference import TwoViewInferencePipeline
 from gluemap.utils.inference_cache import (
     dataset_cache_key,
+    load_inference_cache,
     save_inference_cache,
 )
 
@@ -165,6 +166,16 @@ def test_twoview_cache_survives_moving_but_not_changed_pairs(tmp_path):
     with pytest.raises(RuntimeError, match="--rerun_from=twoview"):
         stage.run(dataset)
     assert path.read_bytes() == original
+
+
+def test_mismatch_suggests_rerun_only_for_stages_that_support_it(tmp_path):
+    path = tmp_path / "cache.pth"
+    save_inference_cache(path, "old", {"value": 1})
+
+    with pytest.raises(RuntimeError, match="Remove the file to recompute"):
+        load_inference_cache(path, "new", enabled=True)
+    with pytest.raises(RuntimeError, match="--rerun_from=star"):
+        load_inference_cache(path, "new", enabled=True, cache_stage="star")
 
 
 def test_cache_file_has_regular_permissions(tmp_path):

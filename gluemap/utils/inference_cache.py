@@ -73,9 +73,11 @@ def load_inference_cache(
     if not (enabled or protect_legacy) or not os.path.isfile(path):
         return None
     record = torch.load(path, map_location="cpu", weights_only=False)
-    rerun_hint = (
-        f"Remove the file or use --rerun_from={cache_stage} to recompute."
-    )
+    rerun_hint = "Remove the file to recompute."
+    if cache_stage is not None:
+        rerun_hint = (
+            f"Remove the file or use --rerun_from={cache_stage} to recompute."
+        )
     if isinstance(record, dict) and "cache_key" in record:
         if not enabled:
             return None
