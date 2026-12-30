@@ -1,0 +1,25 @@
+# The command line options that are not in base.yaml, with their default values.
+# Inherits base.yaml, so both files together list all of them.
+#
+#   gluemap-demo --config configs/full.yaml --images_path /path/to/images
+#
+# Benchmark and ablation settings are in benchmark_base.yaml.
+
+_base_: base.yaml
+
+# Input and output
+images_path: null          # image folder (required, here or as --images_path)
+write_path: results/
+
+# Cameras
+gt_intrinsics_path: null   # COLMAP reconstruction to take the intrinsics from
+
+# Tracks
+max_matching_threads: 16   # CPU threads for SIFT matching (-1: all cores)
+
+# Global mapping
+use_ceres_rotation_averaging: true   # false: use pycolmap's solver
+
+# Hardware
+cpu: false                 # run on the CPU even if there is a GPU
+dist_url: "env://"         # how the multi-GPU processes find each other
