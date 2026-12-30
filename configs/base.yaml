@@ -33,9 +33,6 @@ num_workers: 4
 # Thresholds
 valid_pose_threshold: 0.05
 valid_dg_threshold: 0.8            # tracker: vggsfm
-flexglue_min_covisibility: 0.8     # tracker: flexglue
-flexglue_covisibility_lower_bound: 0.3  # only to connect components
-flexglue_max_num_keypoints: 2048   # ALIKED keypoints per image
 
 # Pipeline control
 force_load: true

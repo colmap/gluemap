@@ -630,6 +630,7 @@ def prepare_sift_database(
     skip_matching: bool = False,
     remove_existing: bool = True,
     database_name: str = "database_sift.db",
+    max_matching_threads: int = 16,
 ) -> bool:
     """Extract SIFT features and match the given pairs into a COLMAP database.
 
@@ -652,6 +653,8 @@ def prepare_sift_database(
         remove_existing: If set, delete any existing database at the target
             path before writing.
         database_name: File name of the database in ``dir_write``.
+        max_matching_threads: Maximum number of CPU threads for matching,
+            capped at the number of cores. ``-1`` uses all cores.
 
     Returns:
         ``True`` on success.
@@ -708,6 +711,11 @@ def prepare_sift_database(
     matching_options = pycolmap.FeatureMatchingOptions()
     matching_options.gpu_index = gpu_index
     matching_options.use_gpu = use_gpu
+    # One thread per core (pycolmap's default) made geometric verification
+    # about 25x slower on a 72-core CPU, mostly due to time in the kernel.
+    matching_options.num_threads = min(
+        max_matching_threads, os.cpu_count() or max_matching_threads
+    )
     pairing_options = pycolmap.ImportedPairingOptions()
     pairing_options.match_list_path = pairs_path
     pycolmap.match_image_pairs(

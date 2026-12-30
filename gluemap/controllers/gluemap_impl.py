@@ -323,6 +323,7 @@ class GluemapPipeline:
                 skip_matching=False,
                 remove_existing=True,
                 database_name=sift_database_name,
+                max_matching_threads=getattr(args, "max_matching_threads", 16),
             )
         timing["sift_database"] = time.perf_counter() - t0
 

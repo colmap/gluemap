@@ -273,10 +273,27 @@ def get_args_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument(
+        "--use_ceres_rotation_averaging",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "average rotations with the two-pass Ceres solver used in the "
+            "paper; otherwise use pycolmap's solver, which weights edges by "
+            "their pose score only with pycolmap >= 4.2"
+        ),
+    )
+
+    parser.add_argument(
         "--num_workers",
         default=4,
         type=int,
         help="number of workers for data loading",
+    )
+    parser.add_argument(
+        "--max_matching_threads",
+        default=16,
+        type=int,
+        help="maximum number of CPU threads for SIFT matching (-1: all cores)",
     )
     parser.add_argument(
         "--batch_size",
