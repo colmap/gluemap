@@ -207,6 +207,12 @@ def get_args_parser() -> argparse.ArgumentParser:
         help="number of workers for data loading",
     )
     parser.add_argument(
+        "--max_matching_threads",
+        default=16,
+        type=int,
+        help="maximum number of CPU threads for SIFT matching (-1: all cores)",
+    )
+    parser.add_argument(
         "--batch_size",
         default=30,
         type=int,
