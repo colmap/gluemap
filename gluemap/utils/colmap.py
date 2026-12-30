@@ -664,7 +664,8 @@ def prepare_sift_database(
         pairs: ``(M, 2)`` int array of image-index pairs to match.
         device: Where to run SIFT extraction and matching. ``"cuda"`` uses
             all visible CUDA devices, ``"cuda:N"`` selects a single device,
-            and ``"cpu"`` disables GPU.
+            and ``"cpu"`` disables GPU. Falls back to ``"cpu"`` with a
+            warning if pycolmap has no CUDA support or no GPU is visible.
         camera_model: COLMAP camera model used during feature extraction.
         skip_matching: If set, return immediately after feature extraction.
         remove_existing: If set, delete any existing database at the target
@@ -675,6 +676,12 @@ def prepare_sift_database(
     Returns:
         ``True`` on success.
     """
+
+    if device.startswith("cuda") and not (
+        pycolmap.has_cuda and torch.cuda.is_available()
+    ):
+        logger.warning("CUDA is not available for SIFT, falling back to CPU.")
+        device = "cpu"
 
     if device == "cpu":
         gpu_index = "-1"
