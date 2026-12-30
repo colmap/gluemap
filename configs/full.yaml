@@ -17,7 +17,7 @@ gt_intrinsics_path: null   # COLMAP reconstruction to take the intrinsics from
 # Pair selection and matching with tracker: flexglue
 flexglue_min_covisibility: 0.8           # minimum covisibility score of a pair
 flexglue_covisibility_lower_bound: 0.3   # lowest score for pairs that connect a disconnected graph
-flexglue_max_num_keypoints: 2048         # ALIKED keypoints per image
+flexglue_max_num_keypoints: 4096         # ALIKED keypoints per image
 flexglue_filter_threshold: 0.1           # minimum confidence of a match
 flexglue_max_distance_px: 3.0            # maximum error of a match, in pixels of the 512x512 input
 flexglue_pairs_per_batch: 16             # image pairs per batch

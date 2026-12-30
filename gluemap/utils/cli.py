@@ -140,7 +140,7 @@ def get_args_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--flexglue_max_num_keypoints",
-        default=2048,
+        default=4096,
         type=int,
         help="FlexGlue: maximum number of ALIKED keypoints per image",
     )

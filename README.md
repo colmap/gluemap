@@ -125,7 +125,7 @@ The most-touched knobs:
 | `path_feedforward` | Checkpoint for the chosen multi-view model. |
 | `tracker` | `flexglue` (default): FlexGlue selects the pairs and provides the tracks. `vggsfm`: Doppelgangers++ selects the pairs, VGGSfM tracks points in each star. |
 | `flexglue_min_covisibility` | Minimum FlexGlue covisibility score of a pair (default `0.8`). Pairs that connect a disconnected graph may score lower, down to `flexglue_covisibility_lower_bound` (default `0.3`). After changing it, set `rerun_from: star`; the matches are reused. |
-| `flexglue_max_num_keypoints` | Maximum number of ALIKED keypoints per image for FlexGlue (default `2048`). After changing it, set `rerun_from: twoview` to match again. |
+| `flexglue_max_num_keypoints` | Maximum number of ALIKED keypoints per image for FlexGlue (default `4096`). After changing it, set `rerun_from: twoview` to match again. |
 | `path_retrieval` / `path_flexglue` / `path_tracker` / `path_dg` | SALAD / FlexGlue / VGGSfM / Doppelgangers++ checkpoints. |
 | `camera_model` | COLMAP camera model (default `SIMPLE_PINHOLE`). |
 | `intrinsics_mode` | Intrinsics-bucketing strategy: `SHARED` (one camera per unique image shape, default), `PER_FOLDER` (one camera per `(dirname, shape)` pair), or `PER_CAMERA` (one camera per image). |

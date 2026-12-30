@@ -50,7 +50,7 @@ class FlexGlueMatcher:
         self,
         model: torch.nn.Module,
         device: str | torch.device = "cuda",
-        max_num_keypoints: int = 2048,
+        max_num_keypoints: int = 4096,
         extractor: torch.nn.Module | None = None,
     ) -> None:
         # Unwrap DistributedDataParallel: only forward() goes through it.
