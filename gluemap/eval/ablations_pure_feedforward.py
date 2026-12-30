@@ -135,11 +135,14 @@ def run_direct_inference_pipeline(
         timing["forward_pass"] = 0.0
     else:
         # Step 2: Prepare images
-        # (always load at 518px / patch_size=14 for backbone)
+        # (at the input size of the backbone)
         t0 = time.perf_counter()
         N = len(dataset_pair.images_list)
 
-        from gluemap.utils.load_fn import load_and_preprocess_images
+        from gluemap.utils.load_fn import (
+            backbone_image_size,
+            load_and_preprocess_images,
+        )
 
         image_paths = [
             os.path.join(
@@ -148,10 +151,11 @@ def run_direct_inference_pipeline(
             for i in range(N)
         ]
         force_square = getattr(dataset_pair, "force_square", True)
+        image_size, patch_size = backbone_image_size(backbone)
         images, _, images_change = load_and_preprocess_images(
             image_paths,
-            image_size=518,
-            patch_size=14,
+            image_size=image_size,
+            patch_size=patch_size,
             force_square=force_square,
             quarter_turns_ccw=dataset_pair.quarter_turns_ccw,
         )

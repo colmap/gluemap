@@ -25,7 +25,8 @@ def run_backbone_ablation_pipeline(
     """
     Run the inference pipeline for backbone ablation studies.
 
-    Uses args.chosen_model to select the backbone (pi3, vggt, map_anything).
+    Uses args.chosen_model to select the backbone (pi3, vggt, map_anything,
+    loopmap).
     Stores intermediate and final results with backbone-specific names to avoid
     collisions when running multiple backbones on the same scene directory.
 

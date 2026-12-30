@@ -61,8 +61,10 @@ class CovisibilityExtraction:
     def __init__(
         self,
         check_consistency: bool = False,
+        patch_size: int = 14,
     ) -> None:
         self.check_consistency = check_consistency
+        self.patch_size = patch_size
 
     def main(
         self,
@@ -137,7 +139,7 @@ class CovisibilityExtraction:
         Sample a coarse grid of virtual tracks from the reference depth map.
 
         Filters the reference-view depth to its inter-quartile range, draws
-        noisy depth samples on a 14-pixel-stride grid, unprojects to
+        noisy depth samples at the center of every patch, unprojects to
         camera/world points, and projects through ``project_tracks`` to
         obtain virtual track positions across all views.
 
@@ -155,6 +157,7 @@ class CovisibilityExtraction:
         # Use the valid to obtain a distribution of the depth
         # Assuming the first image has the identity matrix
         B, N, H, W, _ = depth.shape
+        stride = self.patch_size
 
         valid_depth_mask = valid_mask[:, 1:].float().sum(dim=1) > 0  # (B, H, W)
         median_depth = []
@@ -179,7 +182,9 @@ class CovisibilityExtraction:
 
         # Then, sample the depth on a coarser grid
         grid_x, grid_y = torch.meshgrid(
-            torch.arange(0, W // 14), torch.arange(0, H // 14), indexing="xy"
+            torch.arange(0, W // stride),
+            torch.arange(0, H // stride),
+            indexing="xy",
         )
         grids_coarse = (
             torch.stack((grid_x, grid_y), dim=-1)
@@ -187,8 +192,8 @@ class CovisibilityExtraction:
             .to(depth.device)
             .unsqueeze(0)
             .expand(B, -1, -1, -1)
-            * 14
-            + 7
+            * stride
+            + stride // 2
         )  # (H, W, 2)
 
         # For each grid point, check whether the depth is valid.
@@ -196,7 +201,7 @@ class CovisibilityExtraction:
         image_rays = unproject(
             einops.rearrange(grids_coarse, "b h w d -> b (h w) d"),
             einops.rearrange(intrinsic[:, 0], "b d c -> b d c"),
-        ).reshape(B, H // 14, W // 14, 3)  # (B, H, W, 3)
+        ).reshape(B, H // stride, W // stride, 3)  # (B, H, W, 3)
 
         world_points = torch.einsum(
             "b h w d, b d c -> b h w c",
@@ -207,12 +212,13 @@ class CovisibilityExtraction:
         ori_depth = torch.where(
             valid_depth_mask, depth[:, 0][..., 0], median_depth
         ).unsqueeze(-1)  # (B, H, W, 1)
-        selected_depth = ori_depth[:, 7::14, 7::14]
+        centers = slice(stride // 2, None, stride)
+        selected_depth = ori_depth[:, centers, centers]
         # Add noise to the depth with 10% of the current depth as the noise
         noise = torch.randn_like(selected_depth) * 0.1 * selected_depth
         sampled_depth = selected_depth + noise
 
-        camera_points = world_points * sampled_depth  # (B, H // 4, W // 14, 3)
+        camera_points = world_points * sampled_depth  # (B, H, W, 3)
 
         return project_tracks(camera_points, extrinsics, intrinsic)
 

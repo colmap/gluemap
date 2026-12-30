@@ -12,6 +12,7 @@ from gluemap.estimators.feature_extraction import (
     get_query_points_from_extractors,
 )
 from gluemap.utils.load_fn import (
+    backbone_image_size,
     calculate_image_shapes,
     exif_orientation_enabled,
 )
@@ -37,11 +38,13 @@ class BaseStarDataset(DemoBaseDataset):
 
         Args:
             args: Parsed CLI/config namespace. Reads optional
-                ``num_track_per_img`` (default ``1024``) and
-                ``orientation_mode`` (default ``EXIF``).
+                ``chosen_model`` (default ``pi3``), ``num_track_per_img``
+                (default ``1024``) and ``orientation_mode`` (default
+                ``EXIF``).
         """
-        self.image_size = 518
-        self.patch_size = 14
+        self.image_size, self.patch_size = backbone_image_size(
+            getattr(args, "chosen_model", "pi3")
+        )
         self.apply_exif_orientation = exif_orientation_enabled(args)
 
         self.num_tracks = (

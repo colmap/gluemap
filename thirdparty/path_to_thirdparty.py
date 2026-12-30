@@ -14,6 +14,7 @@ SUBMODULES = {
     ),
     "vggt": path.join("vggt", "vggt", "models"),
     "mapanything": path.join("mapanything", "mapanything", "models"),
+    "loopmap": path.join("loopmap", "loopmap", "models"),
 }
 
 # vggsfm lives directly under thirdparty/ (not a git submodule) and uses

@@ -12,6 +12,7 @@ from gluemap.estimators.covisibility_extraction import CovisibilityExtraction
 from gluemap.estimators.track_inference import TrackInference
 from gluemap.ff_inference.local_inference import create_local_inference
 from gluemap.math.geometry import project_tracks
+from gluemap.utils.load_fn import backbone_image_size
 from gluemap.utils.model_loader import load_models
 
 logger = logging.getLogger(__name__)
@@ -43,7 +44,9 @@ class BatchInferenceStar:
             model, model_type, device, dtype
         )
         self.track_inference = TrackInference(model_track, device)
-        self.covisibility_extraction = CovisibilityExtraction()
+        self.covisibility_extraction = CovisibilityExtraction(
+            patch_size=backbone_image_size(model_type)[1]
+        )
 
     def main(
         self,

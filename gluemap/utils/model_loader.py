@@ -56,8 +56,9 @@ def load_models(
 
     Each entry in ``keys`` triggers loading of one model:
 
-    * ``"pi3"`` / ``"pi3x"`` / ``"vggt"`` / ``"map_anything"`` — multi-view
-      pose backbones, weights from ``args.path_feedforward``.
+    * ``"pi3"`` / ``"pi3x"`` / ``"vggt"`` / ``"map_anything"`` /
+      ``"loopmap"`` — multi-view pose backbones, weights from
+      ``args.path_feedforward``.
     * ``"dg"`` — Doppelganger++ (MASt3R), weights from ``args.path_dg``.
     * ``"vggsfm"`` — VGGSfM tracker, weights from ``args.path_tracker``.
     * ``"salad"`` — SALAD VPR descriptor, weights from
@@ -116,6 +117,10 @@ def load_models(
         models["map_anything"] = MapAnything.from_pretrained(
             args.path_feedforward
         )
+    elif chosen_model == "loopmap" and chosen_model in keys:
+        from loopmap import LoopMap
+
+        models["loopmap"] = LoopMap.from_pretrained(args.path_feedforward)
 
     # Load Doppelganger++
     if "dg" in keys:

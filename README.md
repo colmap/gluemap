@@ -14,7 +14,7 @@ The pipeline comprises:
 
 1. **Retrieval** — SALAD global descriptors build the image neighbor graph.
 2. **Two-view inference (optional)** — Doppelgangers++ (MAST3R-based) estimates covisibility of pairs. Can be skipped via `skip_doppelgangers` when the scene has no repetitive structure or when a quick result is preferred (see [Configuration](#configuration)).
-3. **Multi-view inference** — a configurable backbone (Pi3 / Pi3X / VGGT / MapAnything) estimates poses and geometry in local star configurations.
+3. **Multi-view inference** — a configurable backbone (Pi3 / Pi3X / VGGT / MapAnything / LoopMap) estimates poses and geometry in local star configurations.
 4. **Global mapping** — rotation averaging, intrinsics averaging,
    similarity averaging, and global bundle adjustment fuse the local solutions.
 5. **Refinement** — SIFT track snapping with iterative augmented bundle adjustment.
@@ -119,7 +119,7 @@ The most-touched knobs:
 | Key | Description |
 |---|---|
 | `images_path` / `write_path` | Input directory / output directory. |
-| `chosen_model` | Multi-view backbone: `pi3` (default), `pi3x`, `vggt`, `map_anything`. |
+| `chosen_model` | Multi-view backbone: `pi3` (default), `pi3x`, `vggt`, `map_anything`, `loopmap`. |
 | `path_feedforward` | Checkpoint for the chosen multi-view model. |
 | `path_retrieval` / `path_tracker` / `path_dg` | SALAD / VGGSfM / Doppelgangers++ checkpoints. |
 | `camera_model` | COLMAP camera model (default `SIMPLE_PINHOLE`). |
@@ -156,6 +156,11 @@ backbone needs its own `path_feedforward` checkpoint:
   HuggingFace `facebook/VGGT-1B`.
 - **`map_anything`** — Facebook MapAnything; set
   `path_feedforward: facebook/map-anything` (HF repo id, not a file path).
+- **`loopmap`** — [LoopMap](https://github.com/facebookresearch/loopmap); set
+  `path_feedforward: facebook/loopmap` (HF repo id) or the path of a downloaded
+  `model.safetensors`. It refines each star until its latent tokens settle, and
+  takes images with a long side of 512 px instead of 518 px. The code and
+  weights are released under the FAIR Noncommercial Research License.
 
 Dispatch lives in [gluemap/utils/model_loader.py](gluemap/utils/model_loader.py).
 
@@ -182,18 +187,18 @@ Use the existing wrappers as references:
 - [gluemap/ff_inference/pi3_inference.py](gluemap/ff_inference/pi3_inference.py)
 - [gluemap/ff_inference/vggt_inference.py](gluemap/ff_inference/vggt_inference.py)
 - [gluemap/ff_inference/mapanything_inference.py](gluemap/ff_inference/mapanything_inference.py)
+- [gluemap/ff_inference/loopmap_inference.py](gluemap/ff_inference/loopmap_inference.py)
 
 Then register the new wrapper in `create_local_inference()` in
 [local_inference.py](gluemap/ff_inference/local_inference.py) so it
 dispatches on the `chosen_model` string set in your config.
 
-> **Note:** the input image size and patch size are fixed in
-> [gluemap/datasets/star.py](gluemap/datasets/star.py) (`image_size=518`,
-> `patch_size=14`), matching the Pi3/DINOv2-style encoders used by the
-> default backbones. If your custom backbone uses a different encoder
-> (e.g. DINOv3, which uses a patch size of 16), update `self.patch_size`
-> (and `self.image_size` if needed) accordingly so the preprocessed
-> images align with the encoder's patch grid.
+> **Note:** the input image size and patch size are set per backbone in
+> `backbone_image_size()` in
+> [gluemap/utils/load_fn.py](gluemap/utils/load_fn.py): 518 and 14 by default,
+> matching Pi3/DINOv2-style encoders, and 512 and 16 for LoopMap (DINOv3). If
+> your custom backbone uses a patch size of 16, add it there so the
+> preprocessed images align with the encoder's patch grid.
 
 </details>
 
@@ -211,6 +216,7 @@ Multi-view feedforward backbones:
 - [Pi3](https://github.com/yyfz/Pi3) — multi-view pose estimation
 - [VGGT](https://github.com/facebookresearch/vggt) — multi-view geometry transformer
 - [MapAnything](https://github.com/facebookresearch/map-anything) — feed-forward 3D mapping
+- [LoopMap](https://github.com/facebookresearch/loopmap) — looped feed-forward reconstruction
 
 ## Support
 
