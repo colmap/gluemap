@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "gluemap"
-version = "0.1.0"
+version = "0.2.0.dev0"
 description = "GLUEMAP: feed-forward multi-view mapping built on COLMAP."
 requires-python = ">=3.11"
 authors = [{ name = "GLUEMAP contributors" }]
