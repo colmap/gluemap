@@ -1,0 +1,33 @@
+# The pipeline options that are not in base.yaml, with their default values.
+# Together with base.yaml, which this file inherits, these are all options.
+#
+#   gluemap-demo --config configs/full.yaml --images_path /path/to/images
+#
+# Options marked (config only) have no command line flag.
+# Benchmark and ablation settings are in benchmark_base.yaml.
+
+_base_: base.yaml
+
+# Input and output
+images_path: null          # image folder (required, here or as --images_path)
+images_list: null          # file names of the images to use; null = all (config only)
+write_path: results/
+output_suffix: ""          # appended to the output folder names (config only)
+
+# Cameras
+gt_intrinsics_path: null   # COLMAP reconstruction to take the intrinsics from
+
+# Tracks
+max_matching_threads: 16   # CPU threads for SIFT matching (-1: all cores)
+
+# Global mapping
+use_ceres_rotation_averaging: true   # false: use pycolmap's solver
+
+# Refinement
+num_refinement_iterations: 2   # (config only)
+track_mode: SPV                # S = SIFT, P = tracker, V = virtual tracks; SPV | SP | SV | PV | S | P (config only)
+
+# Hardware
+cpu: false                 # run on the CPU even if there is a GPU
+nodist: false              # ignore the multi-GPU setup from torchrun (config only)
+dist_url: "env://"         # how the multi-GPU processes find each other
