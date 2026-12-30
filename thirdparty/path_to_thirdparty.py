@@ -33,6 +33,26 @@ for name, check_path in SUBMODULES.items():
             "Did you forget to run 'git submodule update --init --recursive' ?"
         )
 
+# FlexGlue is a pip-style repo (package ``flexglue`` at its root). Its root
+# also holds an ``onnx/`` script folder without ``__init__.py``, which would
+# shadow a missing ``onnx`` install as a namespace package, so the repo is
+# appended (lowest priority) rather than prepended.
+APPENDED_SUBMODULES = {
+    "flexglue": path.join("flexglue", "flexglue", "flexglue.py"),
+}
+
+for name, check_path in APPENDED_SUBMODULES.items():
+    repo_path = path.normpath(path.join(HERE_PATH, name))
+    full_check = path.join(HERE_PATH, check_path)
+    if path.exists(full_check):
+        if repo_path not in sys.path:
+            sys.path.append(repo_path)
+    else:
+        raise ImportError(
+            f"{name} is not initialized, could not find: {full_check}.\n "
+            "Did you forget to run 'git submodule update --init --recursive' ?"
+        )
+
 for name, check_path in PACKAGES.items():
     full_check = path.join(HERE_PATH, check_path)
     if path.exists(full_check):

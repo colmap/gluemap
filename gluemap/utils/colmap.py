@@ -625,13 +625,21 @@ def _sift_pair_lines(images_list, pairs) -> set[str]:
     return {f"{names[i]} {names[j]}" for i, j in pairs.tolist()}
 
 
-def sift_database_has_pairs(dir_write, images_list, pairs) -> bool:
+def _sift_pairs_path(dir_write, database_name) -> Path:
+    """Pair list of a SIFT database: ``pairs.txt`` for ``database_sift.db``."""
+    stem = Path(database_name).stem.replace("database_sift", "pairs")
+    return Path(dir_write) / f"{stem}.txt"
+
+
+def sift_database_has_pairs(
+    dir_write, images_list, pairs, database_name="database_sift.db"
+) -> bool:
     """Check whether the SIFT database was matched for these image pairs."""
-    directory = Path(dir_write)
-    if not (directory / "database_sift.db").is_file():
+    if not (Path(dir_write) / database_name).is_file():
         return False
     try:
-        existing = set((directory / "pairs.txt").read_text().splitlines())
+        pairs_path = _sift_pairs_path(dir_write, database_name)
+        existing = set(pairs_path.read_text().splitlines())
     except FileNotFoundError:
         return False
     return existing == _sift_pair_lines(images_list, pairs)
@@ -647,12 +655,13 @@ def prepare_sift_database(
     camera_model: str = "SIMPLE_RADIAL",
     skip_matching: bool = False,
     remove_existing: bool = True,
+    database_name: str = "database_sift.db",
     max_matching_threads: int = 16,
 ) -> bool:
     """Extract SIFT features and match the given pairs into a COLMAP database.
 
     Runs ``pycolmap.extract_features`` on ``images_list`` (under
-    ``images_path``) into ``dir_write/database_sift.db``, then remaps
+    ``images_path``) into ``dir_write/database_name``, then remaps
     camera IDs to follow ``intrinsics_mapping`` and (unless
     ``skip_matching``) runs SIFT matching on ``pairs``.
 
@@ -669,6 +678,7 @@ def prepare_sift_database(
         skip_matching: If set, return immediately after feature extraction.
         remove_existing: If set, delete any existing database at the target
             path before writing.
+        database_name: File name of the database in ``dir_write``.
         max_matching_threads: Maximum number of CPU threads for matching,
             capped at the number of cores. ``-1`` uses all cores.
 
@@ -688,8 +698,8 @@ def prepare_sift_database(
     else:
         raise ValueError(f"Unsupported device: {device!r}")
 
-    datbase_dir = dir_write + "/database_sift.db"
-    pairs_path = Path(dir_write) / "pairs.txt"
+    datbase_dir = dir_write + "/" + database_name
+    pairs_path = _sift_pairs_path(dir_write, database_name)
     pairs_path.unlink(missing_ok=True)
     if os.path.exists(datbase_dir) and remove_existing:
         os.remove(datbase_dir)

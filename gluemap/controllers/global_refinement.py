@@ -190,6 +190,7 @@ def run_refinement_pipeline(
     angular_error_threshold_deg: float = 0.5,
     num_refinement_iterations: int = 2,
     track_mode: str = "SPV",
+    sift_database_name: str = "database_sift.db",
 ) -> pycolmap.Reconstruction:
     """
     Run the refinement pipeline.
@@ -202,7 +203,7 @@ def run_refinement_pipeline(
         global_rotations: Global rotation matrices for all images
         global_centers: Global camera center positions
         global_intrinsics: Camera intrinsic parameters for all images
-        dataset_pair: Dataset pair object (needs camera_model,
+        dataset_pair: Dataset with the image metadata (needs camera_model,
             intrinsics_mapping, images_shape_ori, images_list)
         num_images: Number of images in the dataset
         use_triangulation_first: If True, triangulate SIFT + real tracks
@@ -211,6 +212,7 @@ def run_refinement_pipeline(
             points.
         track_mode: Combination of S(IFT), P(rior), V(irtual) tracks to use.
             Valid modes: "SPV", "SP", "SV", "PV", "S", "P".
+        sift_database_name: File name of the SIFT database in curr_path.
 
     Returns:
         pycolmap.Reconstruction: The bundle-adjusted reconstruction
@@ -274,7 +276,9 @@ def run_refinement_pipeline(
     # Step 1c.5: Read SIFT DB keypoint counts (= sift_count per image)
     t0 = time.perf_counter()
     if use_sift:
-        sift_db = pycolmap.Database.open(args.curr_path + "/database_sift.db")
+        sift_db = pycolmap.Database.open(
+            args.curr_path + "/" + sift_database_name
+        )
         sift_count_by_name = {}
         for img in sift_db.read_all_images():
             kp = sift_db.read_keypoints(img.image_id)
@@ -293,7 +297,7 @@ def run_refinement_pipeline(
         logger.info("Merging SIFT and tracks databases...")
         merge_colmap_databases(
             db_path_primary=args.curr_path + "/" + database_name,
-            db_path_secondary=args.curr_path + "/database_sift.db",
+            db_path_secondary=args.curr_path + "/" + sift_database_name,
             output_path=merged_db_path,
             # SIFT features should be at the front for correct indexing
             primary_features_first=False,

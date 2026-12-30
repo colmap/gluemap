@@ -107,6 +107,44 @@ Global mapping and refinement run on rank 0 only. Launch with
 `gluemap-benchmark` runs a config-driven sweep over multiple datasets
 (see [configs/lamar.yaml](configs/lamar.yaml) for the LAMAR layout).
 
+## FlexGlue Pipeline
+
+[FlexGlue](https://github.com/cvg/FlexGlue) can replace both Doppelgangers++
+and the VGGSfM tracker. It matches image pairs and also predicts whether two
+images show the same place, so it runs first and selects the pairs. Enable it
+with `--tracker flexglue`:
+
+```bash
+gluemap-demo \
+    --config configs/example.yaml \
+    --images_path /path/to/images \
+    --tracker flexglue \
+    --write_path results/
+```
+
+It needs the FlexGlue checkpoint (`path_flexglue`) instead of the VGGSfM and
+Doppelgangers++ ones, see [INSTALL.md §4](INSTALL.md#4-download-model-checkpoints).
+
+The pipeline then comprises:
+
+1. **Retrieval** — SALAD global descriptors build the image neighbor graph, as in the default pipeline.
+2. **Matching** — ALIKED keypoints are detected once per image, and FlexGlue matches them for all candidate pairs. It also gives each pair a covisibility score.
+3. **Pair selection** — pairs with a covisibility score above `flexglue_min_covisibility` form the image graph. If the graph is disconnected, the threshold is lowered step by step, only for pairs that connect its components.
+4. **Multi-view inference** — the backbone estimates poses and geometry in local star configurations. No point tracker runs.
+5. **Global mapping** — as in the default pipeline, with the FlexGlue matches as tracks. Because the matches are tied to keypoints, tracks continue from one star to the next.
+6. **Refinement** — iterative augmented bundle adjustment as in the default pipeline, but without track snapping.
+
+| Key | Description |
+|---|---|
+| `path_flexglue` | FlexGlue checkpoint. If empty, the FlexGlue v0.1 release is downloaded. |
+| `flexglue_min_covisibility` | Minimum covisibility score of a pair (default `0.8`). After changing it, set `rerun_from: star`; the matches are reused. |
+| `flexglue_covisibility_lower_bound` | Lowest score for pairs that connect a disconnected graph (default `0.3`). After changing it, set `rerun_from: star`. |
+| `flexglue_max_num_keypoints` | Maximum number of ALIKED keypoints per image (default `4096`). After changing it, set `rerun_from: twoview` to match again. |
+
+The remaining FlexGlue options are in [configs/full.yaml](configs/full.yaml).
+`skip_doppelgangers`, `valid_dg_threshold`, and `num_track_per_img` have no
+effect with `tracker: flexglue`.
+
 ## Configuration
 
 Configs live in [configs/](configs/) and inherit shared defaults from
@@ -121,6 +159,7 @@ The most-touched knobs:
 | `images_path` / `write_path` | Input directory / output directory. |
 | `chosen_model` | Multi-view backbone: `pi3` (default), `pi3x`, `vggt`, `map_anything`. |
 | `path_feedforward` | Checkpoint for the chosen multi-view model. |
+| `tracker` | `vggsfm` (default) or `flexglue`, see [FlexGlue Pipeline](#flexglue-pipeline). |
 | `path_retrieval` / `path_tracker` / `path_dg` | SALAD / VGGSfM / Doppelgangers++ checkpoints. |
 | `camera_model` | COLMAP camera model (default `SIMPLE_PINHOLE`). |
 | `orientation_mode` | `EXIF` (default) rotates image inputs to the orientation specified by the EXIF metadata before passing it to neural network models. `NONE` passes the images unrotated. Missing, mirrored, or invalid EXIF orientation tags leave the input as stored. Regardless of mode, camera, keypoint, and pose outputs are always relative to the image as stored, without EXIF rotation. |
@@ -205,6 +244,7 @@ GLUEMAP stands on a stack of upstream feed-forward and geometry models:
 - [Doppelgangers++](https://github.com/doppelgangers25/doppelgangers-plusplus) — two-view disambiguator (with MAST3R / DUSt3R / CroCo)
 - [SALAD](https://github.com/serizba/salad) — DINO-based image retrieval
 - [VGGSfM](https://github.com/facebookresearch/vggsfm) — point tracker
+- [FlexGlue](https://github.com/cvg/FlexGlue) — image matching and pair selection
 - [LightGlue](https://github.com/cvg/LightGlue) — feature extractor
 
 Multi-view feedforward backbones:

@@ -5,9 +5,11 @@ import time
 import torch
 
 from gluemap.controllers.gluemap_impl import run_postprocessing_pipeline
-from gluemap.controllers.star_collection import run_star_collection
+from gluemap.controllers.pair_selection import (
+    run_pair_selection,
+    star_result_name,
+)
 from gluemap.controllers.star_inference import run_star_inference
-from gluemap.controllers.twoview_inference import run_twoview_inference
 
 logger = logging.getLogger(__name__)
 
@@ -57,22 +59,17 @@ def run_track_ablation_pipeline(
     # Ensure output directory exists
     os.makedirs(args.curr_path, exist_ok=True)
 
-    # Step 1: Two-view inference (once for all modes)
-    global_outputs, twoview_timing = run_twoview_inference(
+    # Steps 1-2: Score the pairs and build the star dataset
+    dataset, pair_timing = run_pair_selection(
         args,
         dataset_pair,
         world_size,
         rank,
-        file_name="twoview_result.pth",
         device=device,
         preloaded_models=models,
     )
-    timing["twoview_inference"] = twoview_timing
-
-    # Step 2: Generate dataset from outputs
-    t0 = time.perf_counter()
-    dataset = run_star_collection(dataset_pair, global_outputs, args)
-    timing["dataset_generation"] = time.perf_counter() - t0
+    timing.update(pair_timing)
+    twoview_timing = timing["twoview_inference"]
 
     # Step 3: Star inference (once for all modes)
     predictions_dict, star_timing = run_star_inference(
@@ -80,7 +77,7 @@ def run_track_ablation_pipeline(
         dataset,
         world_size,
         rank,
-        file_name="star_result.pth",
+        file_name=star_result_name(args, "star_result.pth"),
         device=device,
         preloaded_models=models,
     )

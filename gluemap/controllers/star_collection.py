@@ -8,6 +8,8 @@ import torch
 
 from gluemap.datasets.star import BaseStarDataset
 from gluemap.datasets.twoview import BaseTwoViewDataset
+from gluemap.estimators.pair_matches import PairMatches
+from gluemap.utils.cli import uses_flexglue_matching
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +36,9 @@ class StarCollector:
             dataset_pair: The two-view dataset whose images/metadata are reused
                 for the new star dataset.
             global_outputs: Two-view inference outputs; must contain ``"pairs"``
-                (N x 2 image-index pairs) and ``"scores"`` (per-pair scalar).
+                (N x 2 image-index pairs) and ``"scores"`` (per-pair scalar,
+                from Doppelgangers++ or FlexGlue). FlexGlue outputs also hold
+                the keypoint matches.
 
         Returns:
             A ``BaseStarDataset`` initialized with the valid edges, per-edge
@@ -47,11 +51,31 @@ class StarCollector:
         sequential_edges = getattr(dataset_pair, "sequential_edges", [])
 
         # extract the graph structure from the global outputs
+        use_flexglue = uses_flexglue_matching(args)
         valid_edges, is_connected = self._construct_covisibility_graph(
             global_outputs["pairs"],
             scores,
             len(dataset_pair.images_list),
-            threshold=args.valid_dg_threshold,
+            threshold=(
+                args.flexglue_min_covisibility
+                if use_flexglue
+                else args.valid_dg_threshold
+            ),
+            lower_bound=(
+                args.flexglue_covisibility_lower_bound if use_flexglue else 0.1
+            ),
+        )
+        if len(valid_edges) == 0:
+            best = scores.max().item() if len(scores) > 0 else float("nan")
+            raise RuntimeError(
+                "No image pair was accepted, so there is nothing to "
+                f"reconstruct (best pair score: {best:.3f})"
+            )
+        logger.info(
+            f"Pair selection: kept {len(valid_edges)} / {len(scores)} pairs"
+        )
+        pair_matches = (
+            PairMatches.from_outputs(global_outputs) if use_flexglue else None
         )
 
         pairs_np = (
@@ -72,6 +96,8 @@ class StarCollector:
                 else None
             )
             N = len(dataset_pair.images_list)
+            image_ids = list(range(N))
+            intrinsics_mapping = dataset_pair.intrinsics_mapping
         else:
             sub = self._restrict_to_largest_component(
                 valid_edges,
@@ -90,6 +116,10 @@ class StarCollector:
             quarter_turns_ccw = sub["quarter_turns_ccw"]
             images_unresized = sub["images_unresized"]
             N = sub["N"]
+            image_ids = sub["image_ids"]
+            intrinsics_mapping = sub["intrinsics_mapping"]
+            if pair_matches is not None:
+                pair_matches = pair_matches.restrict(image_ids)
 
         # Build edge score lookup from all (possibly filtered/re-indexed) pairs
         edge_scores = {}
@@ -114,6 +144,10 @@ class StarCollector:
         dataset.quarter_turns_ccw = quarter_turns_ccw
         dataset.force_square = dataset_pair.force_square
         dataset.sequential_edges = sequential_edges
+        dataset.image_ids = image_ids
+        dataset.intrinsics_mapping = intrinsics_mapping
+        dataset.camera_model = dataset_pair.camera_model
+        dataset.pair_matches = pair_matches
 
         if images_unresized is not None:
             dataset.images_unresized = images_unresized
@@ -131,7 +165,7 @@ class StarCollector:
         scores: torch.Tensor,
         N: int,
         threshold: float = 0.8,
-        lower_bound: float = 0.2,
+        lower_bound: float = 0.1,
     ) -> tuple[np.ndarray, bool]:
         """Select edges with ``score > threshold`` and connect all components.
 
@@ -149,6 +183,7 @@ class StarCollector:
         # Collect the valid edges based on the scores
         scores = scores.numpy()
         valid_edges = pairs[(scores > threshold)]
+        num_above_threshold = len(valid_edges)
 
         G = nx.Graph()
         G.add_nodes_from(np.arange(N))
@@ -165,7 +200,7 @@ class StarCollector:
 
                 index = cluster_index[pairs[:, 0]] != cluster_index[pairs[:, 1]]
 
-                threshold -= 0.1
+                threshold = max(threshold - 0.1, lower_bound)
                 # Take the edges across the components
                 G = nx.Graph()
                 G.add_nodes_from(np.arange(N))
@@ -188,6 +223,13 @@ class StarCollector:
                 if len(components) == 1:
                     break
 
+        relaxed_edges = valid_edges[num_above_threshold:]
+        if len(relaxed_edges) > 0:
+            logger.info(
+                f"Added {len(relaxed_edges)} pairs below the threshold to "
+                f"connect components: {np.asarray(relaxed_edges).tolist()}"
+            )
+
         is_connected = len(components) == 1
         return valid_edges, is_connected
 
@@ -204,7 +246,8 @@ class StarCollector:
         Builds a graph from ``valid_edges`` over ``range(N)``, picks the
         largest connected component, and remaps all per-image data
         (``valid_edges``, two-view ``pairs_np``/``scores_np``,
-        ``sequential_edges``, image list/path/shape, optional preloaded images)
+        ``sequential_edges``, image list/path/shape, cameras, optional
+        preloaded images)
         from original to compact ``0..len(kept)-1`` indexing.
 
         ``dataset_pair`` is not mutated; the filtered lists are returned in a
@@ -263,6 +306,14 @@ class StarCollector:
             if (int(a) in keep_set) and (int(b) in keep_set)
         ]
 
+        # Renumber the cameras of the kept images to 0..num_cameras-1
+        camera_ids = sorted({dataset_pair.intrinsics_mapping[i] for i in kept})
+        old_to_new_camera = {old: new for new, old in enumerate(camera_ids)}
+        intrinsics_mapping = {
+            new: old_to_new_camera[dataset_pair.intrinsics_mapping[old]]
+            for old, new in old_to_new.items()
+        }
+
         # Build filtered image-level lists (no mutation of dataset_pair)
         images_list = [dataset_pair.images_list[i] for i in kept]
         images_path = [dataset_pair.images_path[i] for i in kept]
@@ -284,6 +335,8 @@ class StarCollector:
             "quarter_turns_ccw": quarter_turns_ccw,
             "images_unresized": images_unresized,
             "N": len(kept),
+            "image_ids": [int(i) for i in kept],
+            "intrinsics_mapping": intrinsics_mapping,
         }
 
 

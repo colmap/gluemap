@@ -12,6 +12,7 @@ from gluemap.estimators.covisibility_extraction import CovisibilityExtraction
 from gluemap.estimators.track_inference import TrackInference
 from gluemap.ff_inference.local_inference import create_local_inference
 from gluemap.math.geometry import project_tracks
+from gluemap.utils.cli import uses_flexglue_matching
 from gluemap.utils.model_loader import load_models
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,8 @@ class BatchInferenceStar:
                 track outputs are still kept in the result dict (must combine
                 with ``include_track=True``).
             include_track: If ``True``, include ``"tracks"``, ``"vis"`` and
-                ``"conf"`` in the returned dict.
+                ``"conf"`` in the returned dict. If ``False``, only the
+                multi-view model runs.
 
         Returns:
             Dict with per-batch predictions; keys include ``"indexes"``,
@@ -114,12 +116,6 @@ class BatchInferenceStar:
 
         Returns ``(predictions, forward_time, track_time)``.
         """
-        if not use_dummy_tracks and not include_track:
-            raise ValueError(
-                "running the real tracker without include_track would discard"
-                " its output"
-            )
-
         # Local inference (timed)
         torch.cuda.synchronize()
         t0 = time.perf_counter()
@@ -205,6 +201,7 @@ class StarInferencePipeline(BaseInferencePipeline):
         model_keys = (
             {chosen_model}
             if getattr(self.args, "use_dummy_tracks", False)
+            or uses_flexglue_matching(self.args)
             else {chosen_model, "vggsfm"}
         )
         models, self.device = load_models(self.args, keys=model_keys)
@@ -230,6 +227,8 @@ class StarInferencePipeline(BaseInferencePipeline):
         outputs = batch_inference.main(
             batch,
             use_dummy_tracks=getattr(self.args, "use_dummy_tracks", False),
+            # FlexGlue tracks come from the pair matches, not from the stars.
+            include_track=not uses_flexglue_matching(self.args),
         )
         extras = {
             "forward_times": outputs.pop("_forward_time", 0.0),

@@ -13,7 +13,7 @@ git submodule update --init --recursive
 ```
 
 The submodules under `thirdparty/` (pi3, vggt, mapanything,
-doppelgangers-plusplus, salad) are required at runtime — they are added
+doppelgangers-plusplus, salad, flexglue) are required at runtime — they are added
 to `sys.path` by `thirdparty/path_to_thirdparty.py`. Skipping this step
 will cause `ImportError` on first run.
 
@@ -110,9 +110,9 @@ pip install -e ".[dev]"   # ruff + pytest
 
 ## 4. Download model checkpoints
 
-The demo configs (`configs/base.yaml`) expect four checkpoints under
-`checkpoints/`. They are not bundled — download them from each model's
-upstream release:
+The demo configs (`configs/base.yaml`) use up to five checkpoints under
+`checkpoints/`; the default needs the first four. They are not bundled —
+download them from each model's upstream release:
 
 | Config key | File | Source |
 |---|---|---|
@@ -120,6 +120,7 @@ upstream release:
 | `path_retrieval` | `dino_salad.ckpt` | github.com/serizba/salad release `v1.0.0` |
 | `path_tracker` | `vggsfm_v2_0_0_track_predictor.bin` | HF `facebook/VGGSfM` (`vggsfm_v2_tracker.pt`, renamed) |
 | `path_dg` | `checkpoint-dg+visym.pth` | HF `doppelgangers25/doppelgangers_plusplus` |
+| `path_flexglue` | `flexglue.pth` | github.com/cvg/FlexGlue release `v0.1` (only for `tracker: flexglue`) |
 
 Quickest setup from the repo root:
 
@@ -141,6 +142,11 @@ mv checkpoints/model.safetensors checkpoints/pi3.safetensors
 # Doppelgangers++
 hf download doppelgangers25/doppelgangers_plusplus \
     checkpoint-dg+visym.pth --local-dir checkpoints
+
+# FlexGlue, only for tracker: flexglue (its DINOv3 backbone is under the
+# DINOv3 license)
+wget -O checkpoints/flexglue.pth \
+    https://github.com/cvg/FlexGlue/releases/download/v0.1/flexglue.pth
 ```
 
 If you switch `chosen_model` to `vggt` or `map_anything`, fetch the
