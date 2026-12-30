@@ -13,6 +13,7 @@ from gluemap.estimators.flexglue_matching import (
     FlexGlueMatcher,
     ImageDescription,
 )
+from gluemap.utils.frame_conversion import points_to_stored
 from gluemap.utils.gpu import all_gather_object_cpu
 from gluemap.utils.model_loader import load_models
 
@@ -25,6 +26,13 @@ class PairIndexDataset(torch.utils.data.Dataset):
     def __init__(self, dataset_pair: DemoBaseDataset) -> None:
         self.dataset_pair = dataset_pair
         self.pairs = np.asarray(dataset_pair.pairs, dtype=np.int64)
+        # What identifies the images in the cache, see ``dataset_cache_key``
+        self.images_list = dataset_pair.images_list
+        self.images_shape_ori = dataset_pair.images_shape_ori
+        self.quarter_turns_ccw = dataset_pair.quarter_turns_ccw
+        self.image_size = dataset_pair.image_size
+        self.patch_size = dataset_pair.patch_size
+        self.force_square = dataset_pair.force_square
 
     def __len__(self) -> int:
         return len(self.pairs)
@@ -34,7 +42,7 @@ class PairIndexDataset(torch.utils.data.Dataset):
 
 
 class _ImageDataset(torch.utils.data.Dataset):
-    """Yields single images in the padded 1024 frame."""
+    """Yields single upright images in the padded 1024 frame."""
 
     def __init__(
         self, dataset_pair: DemoBaseDataset, image_ids: list[int]
@@ -47,14 +55,14 @@ class _ImageDataset(torch.utils.data.Dataset):
 
     def __getitem__(self, idx: int) -> dict:
         image_id = self.image_ids[idx]
-        _, images_ori, _, images_1024, images_change_1024, _ = (
+        _, images_unresized, _, images_1024, images_change_1024, _ = (
             self.dataset_pair.load_images([image_id], load_1024=True)
         )
         return {
             "image_id": image_id,
             "image_1024": images_1024[0],
             "image_change_1024": np.array(images_change_1024[0]),
-            "image_shape_ori": np.array(images_ori[0].shape[-2:]),
+            "image_shape_upright": np.array(images_unresized[0].shape[-2:]),
         }
 
 
@@ -152,14 +160,20 @@ class FlexGlueMatchingPipeline(BaseInferencePipeline):
             disable=self.rank != 0,
         ):
             image_id = int(item["image_id"])
-            self._descriptions[image_id], keypoints_ori = matcher.describe(
+            self._descriptions[image_id], keypoints_upright = matcher.describe(
                 item["image_1024"],
                 item["image_change_1024"],
-                item["image_shape_ori"],
+                item["image_shape_upright"],
+            )
+            # Everything after matching works in the stored image frame.
+            keypoints_stored = points_to_stored(
+                keypoints_upright,
+                self._dataset.quarter_turns_ccw[image_id],
+                self._dataset.images_shape_ori[image_id],
             )
             keypoints[image_id] = (
                 self._descriptions[image_id].keypoints,
-                keypoints_ori,
+                keypoints_stored,
             )
 
         # An image described by several ranks must have the same keypoints on
@@ -173,8 +187,8 @@ class FlexGlueMatchingPipeline(BaseInferencePipeline):
             keypoints = {}
             for part in reversed(gathered):  # the lowest rank wins
                 keypoints.update(part)
-        for image_id, (kpts, keypoints_ori) in keypoints.items():
-            self._keypoints[image_id] = keypoints_ori
+        for image_id, (kpts, keypoints_stored) in keypoints.items():
+            self._keypoints[image_id] = keypoints_stored
             if image_id in self._descriptions:
                 self._descriptions[image_id].keypoints = kpts
 
@@ -231,15 +245,12 @@ class FlexGlueMatchingPipeline(BaseInferencePipeline):
         ]
         return global_outputs
 
-    def _prepare_cached_outputs(self, outputs: dict) -> dict:
-        num_images = len(self._dataset.dataset_pair.images_list)
-        if (
-            not np.array_equal(outputs["pairs"], self._dataset.pairs)
-            or len(outputs["keypoints"]) != num_images
-        ):
+    def _prepare_legacy_cache(self, outputs: dict, dataset) -> dict:
+        if not np.array_equal(outputs["pairs"], dataset.pairs) or len(
+            outputs["keypoints"]
+        ) != len(dataset.images_list):
             raise ValueError(
-                f"Cached {self.file_name} in {self.args.curr_path} belongs to "
-                "other image pairs. Set rerun_from: twoview to match again."
+                "cached matches do not belong to the current image pairs"
             )
         return outputs
 

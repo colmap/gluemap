@@ -10,6 +10,13 @@ import torch
 logger = logging.getLogger(__name__)
 
 
+def load_retrieval_descriptors(path: str) -> torch.Tensor:
+    """Read descriptors after retrieval has prepared the cache."""
+    record = torch.load(path, map_location="cpu", weights_only=False)
+    # Older descriptor files contain the tensor directly.
+    return record["predictions"] if isinstance(record, dict) else record
+
+
 def get_image_list(images_path: str) -> list[str]:
     """List image files under ``images_path`` recursively, sorted by path.
 

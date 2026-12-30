@@ -18,11 +18,11 @@ class ImageDescription:
 
 def crop_box(
     image_change_1024: np.ndarray | torch.Tensor,
-    image_shape_ori: np.ndarray | torch.Tensor,
+    image_shape: np.ndarray | torch.Tensor,
 ) -> tuple[int, int, int, int]:
     """``(x0, y0, w, h)`` of the unpadded image inside the 1024 canvas."""
     scale_x, scale_y, x_off, y_off = (float(v) for v in image_change_1024)
-    height, width = (int(v) for v in image_shape_ori)
+    height, width = (int(v) for v in image_shape)
     return (
         int(round(x_off)),
         int(round(y_off)),
@@ -72,21 +72,21 @@ class FlexGlueMatcher:
         self,
         image_1024: torch.Tensor,
         image_change_1024: np.ndarray | torch.Tensor,
-        image_shape_ori: np.ndarray | torch.Tensor,
+        image_shape: np.ndarray | torch.Tensor,
     ) -> tuple[ImageDescription, torch.Tensor]:
         """Detect keypoints and compute dense features of one image.
 
         Returns:
-            The description, and the ``(K, 2)`` keypoints in original image
-            pixels (COLMAP convention).
+            The description, and the ``(K, 2)`` keypoints in pixels of the
+            image before resize and padding (COLMAP convention).
         """
-        x0, y0, w, h = crop_box(image_change_1024, image_shape_ori)
+        x0, y0, w, h = crop_box(image_change_1024, image_shape)
         crop = image_1024[:, y0 : y0 + h, x0 : x0 + w].to(self.device)
         keypoints = self.extractor.extract(crop[None])["keypoints"][0] + 0.5
         described = self.model.descriptor(
             {"image": [crop]}, resize=self.model.conf.describe_resize
         )
-        height, width = (int(v) for v in image_shape_ori)
+        height, width = (int(v) for v in image_shape)
         scale = keypoints.new_tensor([width / w, height / h])
         description = ImageDescription(
             features=described["features"][0].half().cpu(),

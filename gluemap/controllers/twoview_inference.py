@@ -97,6 +97,17 @@ class TwoViewInferencePipeline(BaseInferencePipeline):
     )
     _profiling_label: ClassVar[str] = "Two-view inference"
 
+    def _prepare_legacy_cache(self, outputs: dict, dataset) -> dict:
+        if not np.array_equal(outputs["pairs"], dataset.pairs):
+            raise ValueError(
+                "cached image pairs do not match the current pairs"
+            )
+        if len(outputs["scores"]) != len(dataset.pairs):
+            raise ValueError(
+                "cached score count does not match the current pairs"
+            )
+        return outputs
+
     def _load_models(self) -> dict[str, torch.nn.Module]:
         if self.models is not None:
             return self.models

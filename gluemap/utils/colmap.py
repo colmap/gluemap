@@ -1,5 +1,6 @@
 import logging
 import os
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -619,6 +620,31 @@ def prepare_glomap_prior(
     database.close()
 
 
+def _sift_pair_lines(images_list, pairs) -> set[str]:
+    names = [str(Path(name)) for name in images_list]
+    return {f"{names[i]} {names[j]}" for i, j in pairs.tolist()}
+
+
+def _sift_pairs_path(dir_write, database_name) -> Path:
+    """Pair list of a SIFT database: ``pairs.txt`` for ``database_sift.db``."""
+    stem = Path(database_name).stem.replace("database_sift", "pairs")
+    return Path(dir_write) / f"{stem}.txt"
+
+
+def sift_database_has_pairs(
+    dir_write, images_list, pairs, database_name="database_sift.db"
+) -> bool:
+    """Check whether the SIFT database was matched for these image pairs."""
+    if not (Path(dir_write) / database_name).is_file():
+        return False
+    try:
+        pairs_path = _sift_pairs_path(dir_write, database_name)
+        existing = set(pairs_path.read_text().splitlines())
+    except FileNotFoundError:
+        return False
+    return existing == _sift_pair_lines(images_list, pairs)
+
+
 def prepare_sift_database(
     dir_write: str,
     images_path: str,
@@ -673,6 +699,8 @@ def prepare_sift_database(
         raise ValueError(f"Unsupported device: {device!r}")
 
     datbase_dir = dir_write + "/" + database_name
+    pairs_path = _sift_pairs_path(dir_write, database_name)
+    pairs_path.unlink(missing_ok=True)
     if os.path.exists(datbase_dir) and remove_existing:
         os.remove(datbase_dir)
 
@@ -683,6 +711,8 @@ def prepare_sift_database(
     # Extract the features for all images
     reader_opts = pycolmap.ImageReaderOptions()
     reader_opts.camera_model = camera_model
+    # NOTE: PyCOLMAP returns cameras and keypoints in the stored image frame,
+    # so they can be used directly with restored GLUEMAP predictions.
     pycolmap.extract_features(
         datbase_dir,
         images_path,
@@ -692,6 +722,7 @@ def prepare_sift_database(
         extraction_options=pycolmap.FeatureExtractionOptions(
             num_threads=16, gpu_index=gpu_index, use_gpu=use_gpu
         ),
+        device=pycolmap.Device.cuda if use_gpu else pycolmap.Device.cpu,
     )  # use the same camera model for all images
 
     database = pycolmap.Database.open(datbase_dir)
@@ -700,14 +731,6 @@ def prepare_sift_database(
     if skip_matching:
         return True
 
-    matched_pairs = list({(int(i), int(j)) for i, j in pairs.tolist()})
-
-    # Write the match pair to a file
-    with open(dir_write + "/pairs.txt", "w") as f:
-        for i, j in matched_pairs:
-            f.write(f"{images_list[i]} {images_list[j]}\n")
-
-    pairs_path = dir_write + "/pairs.txt"
     matching_options = pycolmap.FeatureMatchingOptions()
     matching_options.gpu_index = gpu_index
     matching_options.use_gpu = use_gpu
@@ -717,12 +740,19 @@ def prepare_sift_database(
         max_matching_threads, os.cpu_count() or max_matching_threads
     )
     pairing_options = pycolmap.ImportedPairingOptions()
-    pairing_options.match_list_path = pairs_path
-    pycolmap.match_image_pairs(
-        database_path=datbase_dir,
-        matching_options=matching_options,
-        pairing_options=pairing_options,
-    )
+    # Publish the pair list only after matching succeeds.
+    with tempfile.TemporaryDirectory(dir=dir_write) as tmp:
+        match_list = Path(tmp) / "pairs.txt"
+        pair_lines = sorted(_sift_pair_lines(images_list, pairs))
+        match_list.write_text("".join(f"{line}\n" for line in pair_lines))
+        pairing_options.match_list_path = str(match_list)
+        pycolmap.match_image_pairs(
+            database_path=datbase_dir,
+            matching_options=matching_options,
+            pairing_options=pairing_options,
+            device=pycolmap.Device.cuda if use_gpu else pycolmap.Device.cpu,
+        )
+        match_list.replace(pairs_path)
 
     return True
 

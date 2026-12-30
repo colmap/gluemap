@@ -13,7 +13,10 @@ from gluemap.estimators.feature_extraction import (
 )
 from gluemap.estimators.pair_matches import PairMatches
 from gluemap.utils.cli import uses_flexglue_matching
-from gluemap.utils.load_fn import calculate_image_shapes
+from gluemap.utils.load_fn import (
+    calculate_image_shapes,
+    exif_orientation_enabled,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +28,10 @@ class BaseStarDataset(DemoBaseDataset):
     class only initializes settings and placeholder attributes; a
     subclass (typically built from two-view results) must populate
     ``valid_edges``, ``edge_scores``, ``sequential_edges``, ``N``,
-    ``images_list``, ``images_path``, ``images_shape_ori``, and the
-    optional global pose/intrinsics tables before calling
-    :meth:`__post_init__`.
+    ``images_list``, ``images_path``, ``images_shape_ori`` (stored),
+    ``images_shape_upright`` and ``quarter_turns_ccw`` (see
+    :meth:`DemoBaseDataset._preload_images`), and the optional global
+    pose/intrinsics tables before calling :meth:`__post_init__`.
     """
 
     def __init__(self, args: argparse.Namespace) -> None:
@@ -35,10 +39,12 @@ class BaseStarDataset(DemoBaseDataset):
 
         Args:
             args: Parsed CLI/config namespace. Reads optional
-                ``num_track_per_img`` (default ``1024``).
+                ``num_track_per_img`` (default ``1024``) and
+                ``orientation_mode`` (default ``EXIF``).
         """
         self.image_size = 518
         self.patch_size = 14
+        self.apply_exif_orientation = exif_orientation_enabled(args)
 
         self.num_tracks = (
             args.num_track_per_img
@@ -270,30 +276,16 @@ class BaseStarDataset(DemoBaseDataset):
         }
         self.stars = stars
 
-        # calculate the image_changes
-        if self.force_square:
-            new_shape_hw = (518, 518)
-        else:
-            # find the shape
-            ori_shape = self.images_shape_ori[0]
-            height, width = ori_shape
-
-            if width > height:
-                new_width = 518
-
-                # Calculate height maintaining aspect ratio, divisible by 14
-                new_height = round(height * (new_width / width))
-
-            else:
-                new_height = 518
-
-                # Calculate width maintaining aspect ratio, divisible by 14
-                new_width = round(width * (new_height / height))
-
-            new_shape_hw = (new_height, new_width)
-
+        upright_shapes = self.images_shape_upright
+        canvas_height = self.image_size
+        if not self.force_square:
+            height, width = upright_shapes[0]
+            canvas_height = (
+                round(height * self.image_size / width / self.patch_size)
+                * self.patch_size
+            )
         self.images_change = calculate_image_shapes(
-            self.images_shape_ori, new_shape_hw
+            upright_shapes, (canvas_height, self.image_size)
         )
 
         valid_edges = valid_edges[
@@ -317,10 +309,11 @@ class BaseStarDataset(DemoBaseDataset):
 
         Returns:
             Dict with keys ``images``, ``images_change``,
-            ``images_shape_ori``, ``image_paths``, ``star_indexes`` and
-            ``indexes``. With ``load_query_points``, additionally
-            ``images_1024``, ``images_change_1024`` and ``query_points``.
-            When global poses are available, additionally
+            ``images_shape_ori`` (stored H, W), ``images_shape_upright``
+            (H, W after orientation and before resize), ``image_paths``,
+            ``star_indexes`` and ``indexes``. With ``load_query_points``,
+            additionally ``images_1024``, ``images_change_1024`` and
+            ``query_points``. When global poses are available, additionally
             ``global_rotations``, ``global_centers``, and
             ``global_intrinsics``.
         """
@@ -328,7 +321,7 @@ class BaseStarDataset(DemoBaseDataset):
         if self.load_query_points:
             (
                 images,
-                images_ori,
+                images_unresized,
                 images_change,
                 images_1024,
                 images_change_1024,
@@ -348,14 +341,20 @@ class BaseStarDataset(DemoBaseDataset):
                 strict_num=False,
             )[0]
         else:
-            images, images_ori, images_change, image_paths = self.load_images(
-                indexes, load_1024=False
+            images, images_unresized, images_change, image_paths = (
+                self.load_images(indexes, load_1024=False)
             )
 
         global_rotations = None
         global_centers = None
         global_intrinsics = None
         if self.global_rotations is not None:
+            # Global poses are in the stored frame; the batch is upright.
+            if any(self.quarter_turns_ccw[i] for i in indexes):
+                raise NotImplementedError(
+                    "global poses for EXIF-rotated images are not mapped to "
+                    "the upright frame; set orientation_mode: NONE"
+                )
             # subsample the rotations, centers, intrinsics
             global_rotations = [self.global_rotations[i] for i in indexes]
             global_centers = [self.global_centers[i] for i in indexes]
@@ -369,7 +368,13 @@ class BaseStarDataset(DemoBaseDataset):
             "images": images,
             "images_change": np.array(images_change),
             "images_shape_ori": np.array(
-                [images_ori[i].shape[-2:] for i in range(len(images_ori))]
+                [self.images_shape_ori[i] for i in indexes]
+            ),
+            "images_shape_upright": np.array(
+                [
+                    images_unresized[i].shape[-2:]
+                    for i in range(len(images_unresized))
+                ]
             ),
             "image_paths": image_paths,
             "star_indexes": idx,

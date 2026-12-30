@@ -13,6 +13,7 @@ import numpy as np
 import pycolmap
 import pytest
 import torch
+from PIL import Image
 
 from gluemap.controllers import (
     flexglue_matching,
@@ -33,6 +34,8 @@ from gluemap.estimators.flexglue_matching import (
 from gluemap.estimators.pair_matches import PairMatches
 from gluemap.estimators.track_establishment import TrackEstablishment
 from gluemap.utils import model_loader
+from gluemap.utils.colmap import sift_database_has_pairs
+from gluemap.utils.frame_conversion import rotated_hw
 from gluemap.utils.load_fn import (
     load_and_preprocess_images_1024,
 )
@@ -112,8 +115,11 @@ def make_args(tmp_path, **kwargs):
     return Namespace(**{**defaults, **kwargs})
 
 
-def make_dataset_pair(shapes, pairs, intrinsics_mapping=None):
-    """In-memory two-view dataset of gray images with (H, W) ``shapes``."""
+def make_dataset_pair(shapes, pairs, intrinsics_mapping=None, turns=None):
+    """In-memory two-view dataset of gray images with stored (H, W) ``shapes``.
+
+    ``turns`` are the quarter turns that make the stored images upright.
+    """
     from gluemap.datasets.base import DemoBaseDataset
 
     dataset = DemoBaseDataset(Namespace(camera_model="PINHOLE"))
@@ -121,13 +127,15 @@ def make_dataset_pair(shapes, pairs, intrinsics_mapping=None):
     dataset.images_list = [f"img{i}.png" for i in range(num)]
     dataset.images_path = ["/nonexistent"] * num
     dataset.images_shape_ori = list(shapes)
-    dataset.images_ori = [
-        torch.full((3, h, w), 0.5 + 0.1 * i) for i, (h, w) in enumerate(shapes)
+    dataset.quarter_turns_ccw = list(turns or [0] * num)
+    dataset.images_unresized = [
+        torch.full((3, h, w), 0.5 + 0.1 * i)
+        for i, (h, w) in enumerate(dataset.images_shape_upright)
     ]
     dataset.force_square = True
     dataset.has_preloaded = True
     dataset.images_1024, dataset.images_change_1024 = (
-        load_and_preprocess_images_1024(dataset.images_ori)
+        load_and_preprocess_images_1024(dataset.images_unresized)
     )
     dataset.images = dataset.images_1024
     dataset.images_change = dataset.images_change_1024
@@ -274,15 +282,93 @@ def test_matching_stage_outputs_and_cache(tmp_path, fake_matching):
     torch.testing.assert_close(cached["scores"], outputs["scores"])
 
     dataset_pair.pairs = dataset_pair.pairs[1:]
-    with pytest.raises(ValueError, match="rerun_from"):
+    with pytest.raises(RuntimeError, match="--rerun_from=twoview"):
         flexglue_matching.run_flexglue_matching(
             args, dataset_pair, 1, 0, preloaded_models=fake_matching
         )
 
 
-def test_matching_shards_merge_to_the_single_process_result(
-    tmp_path, fake_matching
+@pytest.mark.parametrize("same_pairs", [False, True])
+def test_unkeyed_match_cache_is_reused_only_for_the_same_pairs(
+    tmp_path, fake_matching, same_pairs
 ):
+    dataset_pair = make_dataset_pair(SHAPES, ALL_PAIRS)
+    args = make_args(tmp_path, force_load=True)
+    pairs = ALL_PAIRS if same_pairs else ALL_PAIRS[::-1]
+    saved = flexglue_outputs(pairs, [0.9] * len(pairs), len(SHAPES))
+    torch.save(saved, tmp_path / "flexglue_matches.pth")
+    if not same_pairs:
+        with pytest.raises(RuntimeError, match="--rerun_from=twoview"):
+            flexglue_matching.run_flexglue_matching(
+                args, dataset_pair, 1, 0, preloaded_models=fake_matching
+            )
+        return
+    outputs, _ = flexglue_matching.run_flexglue_matching(
+        args, dataset_pair, 1, 0, preloaded_models=fake_matching
+    )
+    assert fake_matching["flexglue"].batch_sizes == []  # not run
+    torch.testing.assert_close(outputs["scores"], saved["scores"])
+
+
+class DarkSpotExtractor:
+    """Returns the center of the dark spot, as ALIKED would."""
+
+    def extract(self, image):
+        assert image.max() < 1.0  # no white padding
+        weight = (0.5 - image[0].mean(0)).clamp(min=0)
+        y, x = torch.meshgrid(
+            *(torch.arange(n, dtype=torch.float32) for n in weight.shape),
+            indexing="ij",
+        )
+        center = torch.stack([(weight * x).sum(), (weight * y).sum()])
+        return {"keypoints": (center / weight.sum())[None, None]}
+
+
+@pytest.mark.parametrize("mode", ["EXIF", "NONE"])
+@pytest.mark.parametrize("orientation", [1, 3, 6, 8])
+def test_keypoints_are_in_the_stored_image_frame(
+    tmp_path, monkeypatch, orientation, mode
+):
+    """A spot keeps its stored position, however the image is turned."""
+    from gluemap.datasets.base import DemoBaseDataset
+
+    pixels = np.full((40, 60, 3), 180, dtype=np.uint8)
+    pixels[10:14, 20:26] = 20  # center (23, 12), corner origin
+    exif = Image.Exif()
+    exif[274] = orientation
+    Image.fromarray(pixels).save(tmp_path / "tagged.png", exif=exif)
+    Image.fromarray(pixels).save(tmp_path / "untagged.png")
+
+    args = make_args(tmp_path, orientation_mode=mode)
+    dataset = DemoBaseDataset(args)
+    dataset.images_list = ["tagged.png", "untagged.png"]
+    dataset.images_path = [str(tmp_path)] * 2
+    dataset._preload_images(args)
+    dataset.pairs = np.array([[0, 1]])
+    turned = mode == "EXIF" and orientation in (6, 8)
+    assert dataset.images_shape_upright[0] == rotated_hw(40, 60, int(turned))
+
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda *a: None)
+    monkeypatch.setattr(
+        flexglue_matching,
+        "FlexGlueMatcher",
+        lambda model, device, **_: FlexGlueMatcher(
+            model, device, extractor=DarkSpotExtractor()
+        ),
+    )
+    outputs, _ = flexglue_matching.run_flexglue_matching(
+        args, dataset, 1, 0, preloaded_models={"flexglue": FakeFlexGlue()}
+    )
+    for keypoints in outputs["keypoints"]:
+        np.testing.assert_allclose(keypoints.numpy(), [[23, 12]], atol=0.05)
+
+
+def test_matching_shards_merge_to_the_single_process_result(
+    tmp_path, fake_matching, monkeypatch
+):
+    # The ranks run one after another here, so they cannot communicate.
+    monkeypatch.setattr(torch.distributed, "all_gather_object", lambda *_: None)
+    monkeypatch.setattr(torch.distributed, "all_reduce", lambda *_, **__: None)
     dataset = PairIndexDataset(make_dataset_pair(SHAPES, ALL_PAIRS))
     args = make_args(tmp_path)
 
@@ -292,6 +378,7 @@ def test_matching_shards_merge_to_the_single_process_result(
             world_size,
             rank,
             file_name=f"m{world_size}{rank}.pth",
+            device="cpu",
             preloaded_models=fake_matching,
         )
         return pipeline, pipeline.run(dataset)[0]
@@ -467,7 +554,7 @@ def load_and_preprocess_images_inner_for(dataset_pair, batch):
     from gluemap.utils.load_fn import load_and_preprocess_images_inner
 
     return load_and_preprocess_images_inner(
-        [dataset_pair.images_ori[i] for i in batch["indexes"]]
+        [dataset_pair.images_unresized[i] for i in batch["indexes"]]
     )
 
 
@@ -520,7 +607,7 @@ def test_only_the_needed_models_run(tmp_path, monkeypatch, tracker):
 # ------------------------------------------------------------ mapping inputs
 
 
-def run_mapping(tmp_path, monkeypatch, tracker, **kwargs):
+def run_mapping(tmp_path, monkeypatch, tracker, turns=None, **kwargs):
     """Run postprocessing on a graph whose image 0 is disconnected.
 
     Global mapping, SIFT, snapping and refinement are stubbed out; what they
@@ -530,7 +617,10 @@ def run_mapping(tmp_path, monkeypatch, tracker, **kwargs):
     pairs = [(0, 1), (1, 2), (1, 3), (2, 3)]
     outputs = flexglue_outputs(pairs, [0.05, 0.9, 0.9, 0.9], 4)
     dataset_pair = make_dataset_pair(
-        shapes, pairs, intrinsics_mapping={0: 0, 1: 1, 2: 1, 3: 2}
+        shapes,
+        pairs,
+        intrinsics_mapping={0: 0, 1: 1, 2: 1, 3: 2},
+        turns=turns,
     )
     args = make_args(tmp_path, tracker=tracker, **kwargs)
     if tracker == "vggsfm":
@@ -624,22 +714,31 @@ def test_disconnected_graph_keeps_image_metadata(
     assert sift_pairs == [[0, 1], [0, 2], [1, 2]]
 
 
-def test_flexglue_mapping_rescales_only_intrinsics(tmp_path, monkeypatch):
-    seen, dataset, stars = run_mapping(tmp_path, monkeypatch, "flexglue")
+@pytest.mark.parametrize("turns", [None, [0, 3, 0, 1]])
+def test_flexglue_mapping_rescales_only_intrinsics(
+    tmp_path, monkeypatch, turns
+):
+    seen, dataset, stars = run_mapping(
+        tmp_path, monkeypatch, "flexglue", turns=turns
+    )
+    assert dataset.quarter_turns_ccw == (turns or [0] * 4)[1:]
     assert "snapping" not in seen
     assert seen["sift"][2] == "database_sift_flexglue.db"
     assert seen["refinement"]["sift_database_name"] == seen["sift"][2]
     predictions = seen["predictions"]
     for s, star in enumerate(stars):
         for k, image in enumerate(star):
-            # original image ``image + 1``: keypoints are untouched
+            # original image ``image + 1``: keypoints are already in the
+            # stored frame, so they are untouched
             original = float(image + 1)
             assert predictions["tracks"][s][0, k].tolist() == [
                 [original, original],
                 [original + 10, original],
             ]
             focal = predictions["intrinsics"][s][0, k, 0, 0].item()
-            scale = dataset.images_change[image][0]
+            # the stored x axis is the upright y axis after an odd turn
+            axis = dataset.quarter_turns_ccw[image] % 2
+            scale = dataset.images_change[image][axis]
             assert focal == pytest.approx(50.0 / scale, rel=1e-5)
 
 
@@ -653,3 +752,15 @@ def test_vggsfm_mapping_still_snaps(tmp_path, monkeypatch):
     seen, _, _ = run_mapping(tmp_path, monkeypatch, "vggsfm")
     assert seen["snapping"] == seen["sift"][2] == "database_sift.db"
     assert not torch.all(seen["predictions"]["tracks"][0] == 1)
+
+
+def test_trackers_keep_separate_sift_pair_lists(tmp_path):
+    names, pairs = ["a.png", "b.png", "c.png"], np.array([[0, 1], [1, 2]])
+    flexglue_db = "database_sift_flexglue.db"
+    for name in ("database_sift.db", flexglue_db):
+        (tmp_path / name).touch()
+    (tmp_path / "pairs.txt").write_text("a.png b.png\nb.png c.png\n")
+    (tmp_path / "pairs_flexglue.txt").write_text("a.png b.png\n")
+    assert sift_database_has_pairs(tmp_path, names, pairs)
+    assert not sift_database_has_pairs(tmp_path, names, pairs, flexglue_db)
+    assert sift_database_has_pairs(tmp_path, names, pairs[:1], flexglue_db)

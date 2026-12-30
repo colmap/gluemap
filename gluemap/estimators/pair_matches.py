@@ -14,8 +14,8 @@ class PairMatches:
     identical points, which chains tracks across stars.
 
     Args:
-        keypoints: Per image, ``(K, 2)`` float tensor of keypoints in original
-            image pixels, COLMAP convention (pixel centers at ``+0.5``).
+        keypoints: Per image, ``(K, 2)`` float tensor of keypoints in pixels of
+            the stored image, COLMAP convention (pixel centers at ``+0.5``).
         matches: Maps ``(i, j)`` with ``i < j`` to ``(index, score)``, an
             ``(M, 2)`` integer tensor of keypoint indices in images ``i`` and
             ``j`` and the ``(M,)`` float match confidences.
@@ -87,7 +87,7 @@ class PairMatches:
         return tracks, vis, vis.clone()
 
     def attach_tracks(self, predictions_dict: dict) -> None:
-        """Set ``tracks``/``vis``/``conf`` of every star, in original pixels."""
+        """Set ``tracks``/``vis``/``conf`` of every star, in stored pixels."""
         stars = [self.star_tracks(s) for s in predictions_dict["indexes"]]
         for k, key in enumerate(("tracks", "vis", "conf")):
             predictions_dict[key] = [star[k] for star in stars]
