@@ -123,6 +123,7 @@ The most-touched knobs:
 | `path_feedforward` | Checkpoint for the chosen multi-view model. |
 | `path_retrieval` / `path_tracker` / `path_dg` | SALAD / VGGSfM / Doppelgangers++ checkpoints. |
 | `camera_model` | COLMAP camera model (default `SIMPLE_PINHOLE`). |
+| `orientation_mode` | `EXIF` (default) rotates image inputs to the orientation specified by the EXIF metadata before passing it to neural network models. `NONE` passes the images unrotated. Missing, mirrored, or invalid EXIF orientation tags leave the input as stored. Regardless of mode, camera, keypoint, and pose outputs are always relative to the image as stored, without EXIF rotation. |
 | `intrinsics_mode` | Intrinsics-bucketing strategy: `SHARED` (one camera per unique image shape, default), `PER_FOLDER` (one camera per `(dirname, shape)` pair), or `PER_CAMERA` (one camera per image). |
 | `num_neighbors` | Neighbors per image in the retrieval graph (default `100`). |
 | `max_matching_threads` | Maximum number of CPU threads for SIFT matching (default `16`, `-1` uses all cores). |
@@ -135,6 +136,13 @@ The most-touched knobs:
 
 See [configs/base.yaml](configs/base.yaml) for the main options and
 [configs/full.yaml](configs/full.yaml) for all others, with their default values.
+
+With `force_load: true`, compatible pre-EXIF retrieval, two-view, and star
+caches are reused and upgraded when loaded. If some images have an EXIF
+Orientation tag, this requires `orientation_mode: NONE`; in `EXIF` mode GLUEMAP
+stops instead of overwriting the legacy cache. It also stops when a cache was
+computed from different images, orientation, or image groups. Remove the cache
+or use `rerun_from` for the relevant stage to recompute its results.
 
 <details>
 <summary><b>Choosing a backbone</b></summary>
