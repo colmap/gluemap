@@ -138,8 +138,8 @@ The most-touched knobs:
 | `coarse_only` | Stop after global mapping; skip the refinement stage. |
 | `skip_doppelgangers` | Skip the Doppelgangers++ two-view disambiguator and treat all retrieval pairs as valid. Useful when the scene has no repetitive structure or for a quick first result. Default `false`. |
 
-See [configs/full.yaml](configs/full.yaml) for all options and their default
-values.
+See [configs/base.yaml](configs/base.yaml) for the main options and
+[configs/full.yaml](configs/full.yaml) for all others, with their default values.
 
 <details>
 <summary><b>Choosing a backbone</b></summary>
